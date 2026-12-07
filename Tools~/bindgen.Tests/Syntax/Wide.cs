@@ -36,6 +36,16 @@ interface Multiline
     set;
   }
 
+  //NOTE: [BhlStored] on its own, sharing a bracket, and in a bracket of its own next to another
+  [BhlStored]
+  float Marked { get; set; }
+
+  [BhlStored, BhlNative("raw")]
+  float Renamed { get; set; }
+
+  [BhlStored][BhlNative("raw2")]
+  float RenamedToo { get; set; }
+
   //NOTE: default values of every shape the parser may meet
   void Defaults(int a = -1, float b = 1e-3f, double c = .5, string d = "a\"b", char e = '\'',
     bool f = false, object g = null, M3 h = M3.None, int i = default, long j = 1_000L, uint k = 0xFFu);

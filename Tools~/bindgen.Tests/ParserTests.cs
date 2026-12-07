@@ -111,6 +111,7 @@ public class ParserTests
   //      deliberately NOT value types: a project upgrades the package without its bindings changing
   //      - "in Val", "pooled", "raw box", "is a value type"
   [TestCase("ValueType = ValueTypeEncoding.Auto",   true,  false, false, true)]
+  [TestCase("ValueType = ValueTypeEncoding.Inline", true,  false, false, true)]
   [TestCase("ValueType = ValueTypeEncoding.Custom", true,  false, false, true)]
   [TestCase("ValueType = ValueTypeEncoding.Pooled", false, true,  false, true)]
   [TestCase("ValueType = UnityBHL.ValueTypeEncoding.Pooled", false, true, false, true)]
@@ -146,10 +147,257 @@ interface Thing
     }
   }
 
+  //NOTE: a generation over declarations written for the one test: what a codec comes out as, and what a
+  //      declaration which can't have one is told, neither of which the shared fixtures can hold - they
+  //      have to parse and generate. Returns everything generated - the codecs land in register.cs and the
+  //      holders in the file of the declarations - and throws what the generator throws
+  static string Generate(string decls_src, string sources_src)
+  {
+    var dir = Path.Combine(Path.GetTempPath(), "bindgen_decls_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dir);
+    try
+    {
+      File.WriteAllText(Path.Combine(dir, "Decls.cs"), decls_src);
+      File.WriteAllText(Path.Combine(dir, "Sources.cs"), sources_src);
+      var conf_path = Path.Combine(dir, "bhl_bindgen.json");
+      File.WriteAllText(conf_path,
+        "{ \"namespace\" : \"T.Bind\", \"register_class\" : \"T_Bindings\", \"sources\" : [ \"*.cs\" ], \"result_dir\" : \"out\" }");
+      var opts = new JsonSerializerOptions { IncludeFields = true, ReadCommentHandling = JsonCommentHandling.Skip };
+      var confs = Config.LoadAll(conf_path, json => JsonSerializer.Deserialize<Config>(json, opts));
+      foreach(var conf in confs)
+        conf.result_dir = Path.Combine(dir, "out");
+      new Generator(confs, new HandParser(confs.Last().defines)).Run();
+      //NOTE: the Origin of every declaration is its path, so two runs are only comparable without it
+      return string.Join("\n", Directory.GetFiles(Path.Combine(dir, "out"), "*.cs").OrderBy(f => f, StringComparer.Ordinal)
+        .Select(File.ReadAllText)).Replace(dir, "<dir>");
+    }
+    finally
+    {
+      if(Directory.Exists(dir))
+        Directory.Delete(dir, true);
+    }
+  }
+
+  const string DialSrc = @"
+namespace T.Src
+{
+struct Dial
+{
+  public float r { get; set; }
+  public float area { get { return r * r; } set { r = value; } }
+}
+}
+";
+
+  //NOTE: [BhlStored] says which properties the value is, so a stored one bound under another name gets
+  //      into the layout - the guess always skips a [BhlNative] one - and a computed one stays out
+  [Test]
+  public void StoredIsTheLayoutAndMayBeARenamedMember()
+  {
+    var src = @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlClass(typeof(T.Src.Dial), ValueType = ValueTypeEncoding.Auto)]
+interface Dial
+{
+  [BhlStored]
+  [BhlNative(""r"")]
+  float radius { get; set; }
+
+  float area { get; set; }
+}
+}
+";
+    var gen = Generate(src, DialSrc);
+    Assert.That(gen, Does.Contain("dv.num = (double)v.r;"), "the marked property is the layout, under its native name");
+    Assert.That(gen, Does.Not.Contain("v.area"), "the computed one is bound, but it isn't the value: " + gen);
+    Assert.That(gen, Does.Not.Contain("_num2"), "a one property layout takes one slot");
+    Assert.That(gen, Does.Not.Contain("ValHolder"), "it is kept in the Val, not beside it");
+  }
+
+  //NOTE: marking nothing is what every declaration written before [BhlStored] does - it keeps being guessed
+  [Test]
+  public void AnUnmarkedClassIsStillGuessed()
+  {
+    var src = @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlClass(typeof(T.Src.Dial), ValueType = ValueTypeEncoding.Auto)]
+interface Dial
+{
+  float area { get; set; }
+}
+}
+";
+    var gen = Generate(src, DialSrc);
+    Assert.That(gen, Does.Contain("dv.num = (double)v.area;"), "guessed from the { get; set; } properties");
+    Assert.That(gen, Does.Not.Contain("ValHolder"), "and it fits in the Val");
+  }
+
+  //NOTE: the point of marking. Auto answers 'can this be kept in the Val' by falling back to a pooled
+  //      holder, which would quietly encode something the declaration says outright is wrong
+  [Test]
+  public void AMarkedLayoutWhichCantBeKeptInTheValIsAnError()
+  {
+    var src = @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlClass(typeof(T.Src.Dial), ValueType = ValueTypeEncoding.Auto)]
+interface Dial
+{
+  [BhlStored]
+  T.Src.Dial self { get; set; }
+}
+}
+";
+    var e = Assert.Throws<GenException>(() => Generate(src, DialSrc));
+    Assert.That(e.Message, Does.Contain("bool, numbers and enums"), e.Message);
+  }
+
+  //NOTE: and without a mark the same declaration is a fallback, not an error - nothing was claimed
+  [Test]
+  public void AnUnmarkedLayoutWhichCantBeKeptInTheValFallsBackToPooled()
+  {
+    var src = @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlClass(typeof(T.Src.Dial), ValueType = ValueTypeEncoding.Auto)]
+interface Dial
+{
+  T.Src.Dial self { get; set; }
+}
+}
+";
+    Assert.That(Generate(src, DialSrc), Does.Contain("ValHolder"));
+  }
+
+  //NOTE: Inline doesn't guess. Auto reads the same declaration, finds a layout in it and keeps it in
+  //      the Val - which is the guess Inline refuses to make rather than a layout it would disagree with
+  [Test]
+  public void InlineNeedsItsLayoutMarked()
+  {
+    const string body = @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlClass(typeof(T.Src.Dial), ValueType = ValueTypeEncoding.{0})]
+interface Dial
+{
+  float area { get; set; }
+}
+}
+";
+    Assert.That(Generate(body.Replace("{0}", "Auto"), DialSrc), Does.Contain("dv.num = (double)v.area;"),
+      "Auto guesses the layout from the { get; set; } properties");
+
+    var e = Assert.Throws<GenException>(() => Generate(body.Replace("{0}", "Inline"), DialSrc));
+    Assert.That(e.Message, Does.Contain("[BhlStored]"), e.Message);
+  }
+
+  //NOTE: marked, Inline is what Auto would have picked anyway - the same codec, nothing beside the Val
+  [Test]
+  public void InlineGeneratesTheCodecAutoWould()
+  {
+    const string body = @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlClass(typeof(T.Src.Dial), ValueType = ValueTypeEncoding.{0})]
+interface Dial
+{
+  [BhlStored]
+  float area { get; set; }
+}
+}
+";
+    var inline = Generate(body.Replace("{0}", "Inline"), DialSrc);
+    Assert.That(inline, Does.Contain("dv.num = (double)v.area;"));
+    Assert.That(inline, Does.Not.Contain("ValHolder"));
+    Assert.That(inline, Is.EqualTo(Generate(body.Replace("{0}", "Auto"), DialSrc)), "Auto picks what Inline demands");
+  }
+
+  //NOTE: and where the two really differ: a layout which can't be kept in the Val. Auto has somewhere
+  //      to put it and takes it; Inline was asked for the Val itself, so there is nothing to do but say so
+  [Test]
+  public void InlineRefusesWhatAutoQuietlyPools()
+  {
+    const string body = @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlClass(typeof(T.Src.Dial), ValueType = ValueTypeEncoding.{0})]
+interface Dial
+{
+  {1}
+  T.Src.Dial self { get; set; }
+}
+}
+";
+    Assert.That(Generate(body.Replace("{0}", "Auto").Replace("{1}", ""), DialSrc), Does.Contain("ValHolder"),
+      "unmarked, Auto settles for a holder");
+
+    var e = Assert.Throws<GenException>(() => Generate(body.Replace("{0}", "Inline").Replace("{1}", "[BhlStored]"), DialSrc));
+    Assert.That(e.Message, Does.Contain("bool, numbers and enums"), e.Message);
+  }
+
+  //NOTE: a call is a value computed from the storage, it isn't somewhere a Val can be decoded back into
+  [Test]
+  public void AMarkedCallIsAnError()
+  {
+    var src = @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlClass(typeof(T.Src.Dial), ValueType = ValueTypeEncoding.Auto)]
+interface Dial
+{
+  [BhlStored]
+  [BhlNative(""Area()"")]
+  float area { get; set; }
+}
+}
+";
+    var e = Assert.Throws<GenException>(() => Generate(src, DialSrc));
+    Assert.That(e.Message, Does.Contain("a call rather than the storage"), e.Message);
+  }
+
+  //NOTE: both parsers read the attribute, in each of the shapes Syntax/Wide.cs spells it
+  [Test]
+  public void BothParsersReadStored()
+  {
+    var src = @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlClass(typeof(T.Src.Dial))]
+interface Dial
+{
+  [BhlStored] float a { get; set; }
+  [BhlStored, BhlNative(""r"")] float b { get; set; }
+  float c { get; set; }
+}
+}
+";
+    foreach(var parser in new ICsParser[] { new HandParser(new List<string>()), new RoslynParser(new List<string>()) })
+    {
+      var decls = new CsDecls();
+      parser.ParseDecls("decls.cs", src, decls);
+      var fields = decls.Classes[0].Fields;
+      var who = parser.GetType().Name;
+      Assert.That(fields.Select(f => f.Stored), Is.EqualTo(new[] { true, true, false }), who);
+      Assert.That(fields[1].Native, Is.EqualTo("r"), who + ": [BhlStored] doesn't eat the [BhlNative] beside it");
+    }
+  }
+
   //NOTE: AutoCodec only generates a codec alongside CustomRW, as it always did
   [TestCase("CustomRW = true, AutoCodec = true", true)]
   [TestCase("CustomRW = true", false)]
   [TestCase("ValueType = ValueTypeEncoding.Auto", true)]
+  [TestCase("ValueType = ValueTypeEncoding.Inline", true)]
   [TestCase("ValueType = ValueTypeEncoding.Custom", false)]
   public void GeneratedCodecIsAskedForTheSameWays(string attr_args, bool expected)
   {

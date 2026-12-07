@@ -5,6 +5,25 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.53.0] - 2026-12-07
+
+### Added
+- `[BhlStored]` on a `[BhlClass]` property says it is the value's storage, so an `Auto` or `Inline`
+  value type keeps it in one of the Val's numbers. Without it the layout is guessed, as before, from
+  the `{ get; set; }` properties which aren't `[BhlNative]` ones - every declaration written so far
+  keeps that guess and nothing generated moves. Marking is for the two cases the guess can't express:
+  a stored member bound under another name (`[BhlNative]`, which the guess always skips) only gets
+  into the layout by being marked, and marking the rest makes a property computed from them stay out
+- `ValueTypeEncoding.Inline`: kept in the Val and nothing else will do. It doesn't guess - the
+  layout is the `[BhlStored]` properties and they have to be there - and a layout which doesn't fit
+  in the Val is an error rather than `Auto`'s quiet fall back to a pooled holder. Worth asking for
+  when a type is small and hot enough that growing past the Val's 4 numbers is a regression
+
+### Fixed
+- a `[BhlNative]` renamed property in a generated codec was read and written under its BHL name
+  rather than the native one. It couldn't be reached before - the guess skips `[BhlNative]`
+  properties, so no layout could hold one - and `[BhlStored]` is what makes it reachable
+
 ## [0.52.0] - 2026-12-07
 
 ### Changed

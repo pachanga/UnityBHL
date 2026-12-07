@@ -20,6 +20,7 @@ internal enum ValueTypeEncoding
 {
   None = 0,
   Auto,
+  Inline,
   Custom,
   Pooled,
 }
@@ -38,11 +39,14 @@ internal static class ValueTypeEncodings
       return ValueTypeEncoding.Custom;
     if(name == "Pooled")
       return ValueTypeEncoding.Pooled;
-    throw new GenException(pos, $"unknown ValueTypeEncoding '{name}', expected Auto, Custom, Pooled or None");
+    if(name == "Inline")
+      return ValueTypeEncoding.Inline;
+    throw new GenException(pos, $"unknown ValueTypeEncoding '{name}', expected Auto, Inline, Custom, Pooled or None");
   }
 
   //NOTE: kept in the Val's own numbers, so there is no null to hold
-  public static bool IsInVal(this ValueTypeEncoding e) => e == ValueTypeEncoding.Auto || e == ValueTypeEncoding.Custom;
+  public static bool IsInVal(this ValueTypeEncoding e) =>
+    e == ValueTypeEncoding.Auto || e == ValueTypeEncoding.Inline || e == ValueTypeEncoding.Custom;
 }
 
 //NOTE: how a class's value is kept, from ValueType when it was written and from the legacy flags
@@ -53,9 +57,11 @@ internal static class ClassDecls
   //NOTE: in the Val's own numbers, by a generated or a hand written codec
   public static bool InVal(this ClassDecl c) => c.ValueType.IsInVal() || c.CustomRW;
 
-  //NOTE: its Encode/Decode are generated from the declaration's properties
+  //NOTE: its Encode/Decode are generated from the declaration's properties. Inline is Auto which
+  //      isn't allowed to settle for a holder: the layout is checked the same way and what Auto
+  //      takes as a reason to fall back is an error here
   public static bool GeneratedCodec(this ClassDecl c) =>
-    c.ValueType == ValueTypeEncoding.Auto || (c.CustomRW && c.AutoCodec);
+    c.ValueType == ValueTypeEncoding.Auto || c.ValueType == ValueTypeEncoding.Inline || (c.CustomRW && c.AutoCodec);
 
   //NOTE: beside the Val in a pooled ValHolder<T> - only ever asked for explicitly
   public static bool Pooled(this ClassDecl c) => c.ValueType == ValueTypeEncoding.Pooled;
@@ -161,6 +167,8 @@ internal class FieldDecl
   public bool Set;
   //NOTE: [BhlNative("..")], the native member accessed instead of Name
   public string Native;
+  //NOTE: [BhlStored], the property is the value's storage: it's the codec layout, see Generator.CheckAutoCodec
+  public bool Stored;
   //NOTE: [BhlType("Name")], see ParamDecl.BhlType
   public string BhlType;
   //NOTE: of a native type, a field rather than a property: its data, see Generator.CheckAutoCodec

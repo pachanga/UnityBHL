@@ -229,8 +229,10 @@ internal class Generator
         throw new GenException(c.Pos, $"class '{c.Name}' is bound twice");
       //NOTE: Auto picks the cheapest representation which fits: the Val's own numbers when the
       //      layout allows it, else a pooled holder beside it. Neither allocates on a write and
-      //      neither is ever null, so the choice isn't observable from a script - only Custom and
-      //      Pooled, which say exactly what they want, are taken as written
+      //      neither is ever null, so the choice isn't observable from a script - only Inline,
+      //      Custom and Pooled, which say exactly what they want, are taken as written. Inline is
+      //      the same layout question asked as a demand: it has no fall back, so CheckAutoCodec
+      //      runs for it below as a GeneratedCodec and whatever it refuses is reported
       if(c.ValueType == ValueTypeEncoding.Auto)
         c.ValueType = TryAutoCodec(c, out var auto_layout) ? ValueTypeEncoding.Auto : ValueTypeEncoding.Pooled;
       //NOTE: its args and returns are marshalled by Encode/Decode too, as the custom_rw of the config
@@ -509,7 +511,9 @@ internal class Generator
   //      the native type may be out of the sources (UnityEngine.Vector3); when it's in them, each of its non-private
   //      instance fields must be in the layout, else its value would be lost in the Val
   //NOTE: the same question CheckAutoCodec answers, without the explanation - Auto falls back to
-  //      Pooled rather than refusing, so there is nothing to explain
+  //      Pooled rather than refusing, so there is nothing to explain. [BhlStored] is the exception:
+  //      the declaration says which properties the layout is, so getting it wrong is a mistake to
+  //      report rather than something to quietly encode another way
   bool TryAutoCodec(ClassDecl c, out List<FieldDecl> layout)
   {
     layout = null;
@@ -520,30 +524,51 @@ internal class Generator
     }
     catch(GenException)
     {
+      if(c.Fields.Any(f => f.Stored))
+        throw;
       return false;
     }
   }
 
   List<FieldDecl> CheckAutoCodec(ClassDecl c)
   {
-    var layout = c.Fields.Where(f => f.Get && f.Set && f.Native == null).ToList();
+    //NOTE: marked, the declaration says what the value is; unmarked, it's guessed - a [BhlNative] property
+    //      is left out as one computed from the storage rather than kept in it (Quaternion.eulerAngles)
+    var marked = c.Fields.Where(f => f.Stored).ToList();
+    //NOTE: Inline is the spelling for a type whose representation is meant to be pinned down, so it doesn't
+    //      guess: a guess it can't make is a fall back for Auto, but here there is nothing to fall back to
+    if(c.ValueType == ValueTypeEncoding.Inline && marked.Count == 0)
+      throw new GenException(c.Pos, $"class '{c.Name}': Inline keeps the [BhlStored] properties in the Val and there are none - mark them, or ask for Auto to have the layout guessed");
+    var layout = marked.Count > 0 ? marked : c.Fields.Where(f => f.Get && f.Set && f.Native == null).ToList();
     if(layout.Count == 0)
-      throw new GenException(c.Pos, $"class '{c.Name}': AutoCodec takes its layout from the {{ get; set; }} properties, there are none");
+      throw new GenException(c.Pos, $"class '{c.Name}': AutoCodec takes its layout from the [BhlStored] or else the {{ get; set; }} properties, there are none");
     if(layout.Count > codec_slots.Length)
       throw new GenException(layout[codec_slots.Length].Pos, $"class '{c.Name}': AutoCodec keeps at most {codec_slots.Length} properties in the Val, '{layout[codec_slots.Length].Name}' is one more");
     foreach(var f in layout)
     {
+      //NOTE: the guess takes get/set ones only, a marked one is taken as it's asked for and checked here
+      if(!f.Get || !f.Set)
+        throw new GenException(f.Pos, $"class '{c.Name}': the [BhlStored] '{f.Name}' is expected to be a {{ get; set; }} property, the Val is decoded back into it");
+      //NOTE: [BhlNative] is any C# written after the receiver, and a call is a value computed from the storage
+      if(f.Native != null && f.Native.IndexOf('(') != -1)
+        throw new GenException(f.Pos, $"class '{c.Name}': the [BhlStored] '{f.Name}' is read as '{f.Native}', a call rather than the storage the Val is decoded back into");
       if(!(f.Type.Keyword != null ? codec_keywords.Contains(f.Type.Keyword) : f.Type.GenericArgs == null && decls.Enums.Contains(f.Type.Name)))
         throw new GenException(f.Pos, $"class '{c.Name}': AutoCodec keeps bool, numbers and enums, '{f.Name}' is '{f.Type.Text}'");
-      if(decls.Fields.TryGetValue((c.NativeType.Name, f.Name), out var native) && !native.Set)
-        throw new GenException(f.Pos, $"class '{c.Name}': '{c.NativeType.Name}.{f.Name}' is read only, AutoCodec can't decode it");
+      if(decls.Fields.TryGetValue((c.NativeType.Name, NativeOf(f)), out var native) && !native.Set)
+        throw new GenException(f.Pos, $"class '{c.Name}': '{c.NativeType.Name}.{NativeOf(f)}' is read only, AutoCodec can't decode it");
     }
     foreach(var kv in decls.Fields.Where(kv => kv.Key.type == c.NativeType.Name && kv.Value.IsField))
     {
-      if(!layout.Any(f => f.Name == kv.Key.name))
-        throw new GenException(c.Pos, $"class '{c.Name}': the field '{c.NativeType.Name}.{kv.Key.name}' isn't in the AutoCodec layout, a {{ get; set; }} property, its value would be lost");
+      if(!layout.Any(f => NativeOf(f) == kv.Key.name))
+        throw new GenException(c.Pos, $"class '{c.Name}': the field '{c.NativeType.Name}.{kv.Key.name}' isn't in the AutoCodec layout, a [BhlStored] or {{ get; set; }} property, its value would be lost");
     }
     return layout;
+  }
+
+  //NOTE: the native member the property is read and written through, its own name unless renamed
+  static string NativeOf(FieldDecl f)
+  {
+    return f.Native ?? f.Name;
   }
 
   //NOTE: as a project's hand written codec of a CustomRW type: Encode sets the type, ToVal makes a Val of it
@@ -558,21 +583,22 @@ internal class Generator
       var f = layout[i];
       var slot = "dv." + codec_slots[i];
       var kw = f.Type.Keyword;
+      var member = NativeOf(f);
       if(kw == "bool")
       {
-        enc.Append($"    {slot} = v.{f.Name} ? 1 : 0;\n");
-        dec.Append($"    v.{f.Name} = {slot} != 0;\n");
+        enc.Append($"    {slot} = v.{member} ? 1 : 0;\n");
+        dec.Append($"    v.{member} = {slot} != 0;\n");
       }
       else if(kw == "long" || kw == "ulong")
       {
         //NOTE: a double doesn't keep all the 64 bits of a number, its bits are kept instead
-        enc.Append($"    {slot} = System.BitConverter.Int64BitsToDouble((long)v.{f.Name});\n");
-        dec.Append($"    v.{f.Name} = ({kw})System.BitConverter.DoubleToInt64Bits({slot});\n");
+        enc.Append($"    {slot} = System.BitConverter.Int64BitsToDouble((long)v.{member});\n");
+        dec.Append($"    v.{member} = ({kw})System.BitConverter.DoubleToInt64Bits({slot});\n");
       }
       else
       {
-        enc.Append($"    {slot} = (double)v.{f.Name};\n");
-        dec.Append($"    v.{f.Name} = ({f.Type.Text}){slot};\n");
+        enc.Append($"    {slot} = (double)v.{member};\n");
+        dec.Append($"    v.{member} = ({f.Type.Text}){slot};\n");
       }
     }
     sb.Append($"  public static void Encode(ref this Val dv, {cs} v)\n  {{\n    dv.type = Types_{Id(c.Name)}.Value;\n{enc}  }}\n\n");

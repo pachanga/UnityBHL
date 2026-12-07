@@ -218,7 +218,7 @@ internal class HandParser : ICsParser
       else if((named.NameEquals == "Implements" || named.NameEquals == "Inherits") && named.Expr.Items != null && named.Expr.Items.All(e => e.Str != null))
         (named.NameEquals == "Implements" ? decl.Implements : decl.Inherits).AddRange(named.Expr.Items.Select(e => e.Str));
       else
-        throw new GenException(named.Pos, "expected Parent = \"..\", New = true|false, ValueType = ValueTypeEncoding.Auto|Custom|Pooled, Implements or Inherits = new[] { \"..\" }");
+        throw new GenException(named.Pos, "expected Parent = \"..\", New = true|false, ValueType = ValueTypeEncoding.Auto|Inline|Custom|Pooled, Implements or Inherits = new[] { \"..\" }");
     }
 
     foreach(var member in i.Members)
@@ -234,6 +234,7 @@ internal class HandParser : ICsParser
           Get = member.Accessors.Any(a => a.kind == "get"),
           Set = member.Accessors.Any(a => a.kind == "set"),
           Native = native != null ? StringArg(native, 0) : null,
+          Stored = HasAttr(member.Attrs, "BhlStored"),
           BhlType = BhlTypeArg(member.Attrs),
           Usings = usings,
           Pos = member.Pos,

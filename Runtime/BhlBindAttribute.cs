@@ -45,9 +45,15 @@ public enum ValueTypeEncoding
 {
   //NOTE: not a value type: the object lives in Val.obj and a variable which was never assigned is null
   None = 0,
-  //NOTE: in the Val's own numbers, the codec generated from the declaration's get/set properties
-  //      (bool, the numbers, enums; long and ulong as bits), at most 4 of them, as a Val keeps 4
+  //NOTE: in the Val's own numbers when the layout fits there, else in a pooled holder - whichever
+  //      is the cheapest of the two, which is not observable from a script: neither allocates on a
+  //      write and neither is ever null. Use Inline to be told rather than accommodated
   Auto,
+  //NOTE: in the Val's own numbers, and nothing else will do: the layout is the [BhlStored] properties,
+  //      which it won't guess and must be given, and anything which doesn't fit in the Val is an error
+  //      rather than a quiet fall back to a holder. Worth asking for when the type is small and hot
+  //      enough that growing past the Val's 4 numbers is a regression rather than a detail
+  Inline,
   //NOTE: in the Val's own numbers, by the project's Val.Encode(T) and Val.Decode(ref T) (@bhl_custom_rw in meta)
   Custom,
   //NOTE: in a pooled ValHolder<T> beside the Val (POD in meta) - nothing is boxed, a write goes
@@ -73,9 +79,10 @@ public class BhlClassAttribute : Attribute
   //NOTE: the BHL names of the interfaces the class implements declared elsewhere; [BhlInterface] ones are the bases
   public string[] Implements;
   //NOTE: a value type, and how its value is kept in a Val:
-  //      ValueType = ValueTypeEncoding.Auto | Custom | Pooled. An Auto or Custom one lives in the
-  //      Val itself and so is never null, which the type checker knows (is_value_type); a Pooled
-  //      one lives beside it in a holder, and says what its zero is so it is never null either
+  //      ValueType = ValueTypeEncoding.Auto | Inline | Custom | Pooled. An Auto, Inline or Custom one
+  //      lives in the Val itself and so is never null, which the type checker knows (is_value_type);
+  //      a Pooled one lives beside it in a holder, and says what its zero is so it is never null either.
+  //      Which properties the value is, is guessed unless [BhlStored] says so
   public ValueTypeEncoding ValueType;
   //NOTE: the legacy flags, kept behaving exactly as they always did so that upgrading the package
   //      moves no existing binding. They are NOT the same thing as ValueType: none of them makes
@@ -142,6 +149,21 @@ public class BhlNativeAttribute : Attribute
 {
   public BhlNativeAttribute(string member) {}
 }
+
+//NOTE: a [BhlClass] property which is the value's storage, so ValueType = Auto | Inline keeps it in one
+//      of the Val's numbers: [BhlStored] float x { get; set; }. Inline requires them, Auto takes them
+//      if they are there. Mark all of them or none - marking none leaves the layout to be
+//      guessed from the { get; set; } properties which aren't [BhlNative] ones, as a declaration written
+//      before this attribute is.
+//      Mark what the value IS, not what is nice to have at hand: these properties are the whole of it,
+//      so anything not marked is reconstructed from them. A property computed from the others
+//      (Quaternion.eulerAngles) must stay unmarked however much it looks like part of the value - marking
+//      it would make the derived value the stored one and lose what it was derived from. The opposite
+//      case is why marking exists at all: a stored field bound under another name ([BhlNative], which the
+//      guess always skips) can only get into the layout by being marked
+[Conditional("UNITY_EDITOR")]
+[AttributeUsage(AttributeTargets.Property)]
+public class BhlStoredAttribute : Attribute {}
 
 //NOTE: a [BhlClass] method bound as a static method of the class, called on the native type, as
 //      UnityEngine.PlayerPrefs.GetInt(..): an interface can't declare it static (C# 9). A static method of
