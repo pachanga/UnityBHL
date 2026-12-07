@@ -5,6 +5,16 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.54.0] - 2026-12-07
+
+### Added
+- BHL VM Stats, Opcodes: a Dump says what the counts are *per* - `counted over 42.3 s of play
+  since Reset, 12.5 K opcodes/sec`. bhl counts opcodes but doesn't time itself, so the denominator
+  is unscaled Play Mode time since Reset, which a paused editor doesn't dilute. It is the game's
+  whole elapsed time rather than the part spent in the VM, so it says how much work the game asks
+  of BHL - not what share of a frame BHL costs, and not how fast the interpreter is. Without a
+  Reset there is no start to measure from and it says so rather than inventing one
+
 ## [0.53.0] - 2026-12-07
 
 ### Added

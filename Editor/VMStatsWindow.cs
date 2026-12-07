@@ -55,6 +55,43 @@ namespace UnityBHL
     }
 
     string _opcodes;
+    //NOTE: when Reset was last pressed, to say what the counts are *per*. Negative means never reset
+    double _opcodes_since = -1;
+
+    //NOTE: bhl counts opcodes but doesn't time itself, so the denominator here is Play Mode time
+    //      since Reset - unscaled, so a paused editor doesn't dilute it, but still the game's whole
+    //      frame and not the part of it spent in the VM. So the rate says how much work the game
+    //      asks of BHL, not how fast the interpreter runs; it can't be read as a share of frame time.
+    //      Without a Reset there is no start to measure from: the counters run from whenever the
+    //      bhl assembly was loaded, which is a domain reload ago and tells you nothing
+    string Measured(string dump)
+    {
+      double secs = Time.unscaledTimeAsDouble - _opcodes_since;
+      //NOTE: <= 0 is also a Reset from a previous Play Mode session - the clock restarted under it
+      if(_opcodes_since < 0 || secs <= 0)
+        return "counted since the bhl assembly loaded - press Reset, play, then Dump to measure a stretch\n";
+
+      var head = string.Format(System.Globalization.CultureInfo.InvariantCulture,
+        "counted over {0:F1} s of play since Reset", secs);
+      //NOTE: the total is bhl's own first line, parsed back rather than counted a second time
+      if(TryTotal(dump, out long total))
+        head += string.Format(System.Globalization.CultureInfo.InvariantCulture,
+          ", {0:F1} K opcodes/sec", total / secs / 1000.0);
+      return head + "\n";
+    }
+
+    const string TotalPrefix = "opcodes executed: ";
+
+    static bool TryTotal(string dump, out long total)
+    {
+      total = 0;
+      if(dump == null || !dump.StartsWith(TotalPrefix))
+        return false;
+      int end = dump.IndexOf('\n');
+      if(end < 0)
+        end = dump.Length;
+      return long.TryParse(dump.Substring(TotalPrefix.Length, end - TotalPrefix.Length).Trim(), out total);
+    }
 
     //NOTE: the counters are global, not per VM - they're per thread inside bhl and merged by
     //      Dump(). Counting is in the exec loop, so bhl compiles it out unless BHL_OPCODE_STATS
@@ -68,11 +105,15 @@ namespace UnityBHL
       using(new EditorGUILayout.HorizontalScope())
       {
         if(GUILayout.Button("Dump"))
-          _opcodes = VM.OpcodeStats.Dump();
+        {
+          var dump = VM.OpcodeStats.Dump();
+          _opcodes = Measured(dump) + dump;
+        }
         if(GUILayout.Button("Reset"))
         {
           VM.OpcodeStats.Reset();
           _opcodes = null;
+          _opcodes_since = Time.unscaledTimeAsDouble;
         }
       }
 
