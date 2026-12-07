@@ -48,8 +48,12 @@ namespace UnityBHL
           EditorGUILayout.HelpBox("No tracked VMs.", MessageType.Info);
 
         DrawValHolderStats();
-        DrawOpcodeStats();
       }
+
+      //NOTE: outside the Play Mode check, unlike the live gauges above: the define can only be
+      //      switched here, and switching it is something you do before playing. The counters are
+      //      static and outlive Play Mode too, so a dump after stopping still has last run's numbers
+      DrawOpcodeStats();
 
       EditorGUILayout.EndScrollView();
     }
@@ -101,6 +105,14 @@ namespace UnityBHL
       GUILayout.Label("=== Opcodes ===");
 
 #if BHL_OPCODE_STATS
+      ScriptingDefines.Draw("BHL_OPCODE_STATS", true, null);
+#else
+      ScriptingDefines.Draw("BHL_OPCODE_STATS", false,
+        "Counts executed opcodes and adjacent pairs. It counts in the VM's exec loop, " +
+        "so leave it off when measuring speed.");
+#endif
+
+#if BHL_OPCODE_STATS
       using(new EditorGUILayout.HorizontalScope())
       {
         if(GUILayout.Button("Dump"))
@@ -120,11 +132,6 @@ namespace UnityBHL
       if(!string.IsNullOrEmpty(_opcodes))
         EditorGUILayout.SelectableLabel(_opcodes, EditorStyles.textArea,
           GUILayout.ExpandHeight(true), GUILayout.MinHeight(200));
-#else
-      EditorGUILayout.HelpBox(
-        "Add BHL_OPCODE_STATS to Scripting Define Symbols to count executed opcodes and " +
-        "adjacent pairs. It counts in the VM's exec loop, so leave it off when measuring speed.",
-        MessageType.Info);
 #endif
     }
 

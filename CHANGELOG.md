@@ -5,6 +5,27 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.56.0] - 2026-12-07
+
+### Added
+- BHL VM Stats and BHL Profiler each have a toggle for the scripting define their section needs,
+  `BHL_OPCODE_STATS` and `BHL_PROFILER` - the switch sits with the feature instead of in Player
+  Settings, where it's easy to leave on. The toggle reads the define (what the next compile sees)
+  while the section reads `#if` (what the last one did), so while those disagree it says the
+  recompile is pending - and in Play Mode, that Unity defers it until you stop
+- the profiler's Unity Profiler samples carry the sample's kind: `bhl:`, `native:` or `coro:` in
+  front of the name, so a box in the timeline says whether it's script or the C# behind a binding,
+  and typing `native:` in the Profiler's search filters to the bindings. The words are
+  `ProfilerStats.Dump()`'s own, so the table and the timeline read alike
+
+### Changed
+- `UnityProfiler.Begin` takes bhl's `ProfilerSample` rather than a bool, following
+  `IProfiler` in bhl `3.0.0-beta42`, which the package now asks for. Only a project with
+  `BHL_PROFILER` on is affected - everything profiling-related is behind the define
+- both define toggles are drawn outside the Play Mode check, so they can be switched before
+  playing. The opcode counters are static and outlive Play Mode, so a dump after stopping still
+  shows the last run
+
 ## [0.55.0] - 2026-12-07
 
 ### Added

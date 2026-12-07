@@ -40,8 +40,19 @@ namespace UnityBHL
 
       _scroll = EditorGUILayout.BeginScrollView(_scroll);
 
+#if BHL_PROFILER
+      ScriptingDefines.Draw("BHL_PROFILER", true, null);
+#else
+      ScriptingDefines.Draw("BHL_PROFILER", false,
+        "Times script functions, native calls and coroutine ticks - as a table here, or as " +
+        "samples in the Unity Profiler timeline. The VM reports nothing until a profiler is " +
+        "attached below, so this define alone costs a recompile and no speed.");
+#endif
+
+      //NOTE: the toggle above is drawn either way - switching the define is what you come here for
+      //      before a session, and a VM to attach to only exists while playing
       if(!Application.isPlaying)
-        EditorGUILayout.HelpBox("Profiling is only available in Play Mode.", MessageType.Info);
+        EditorGUILayout.HelpBox("Attaching a profiler needs Play Mode.", MessageType.Info);
       else
         DrawProfiler();
 
@@ -131,11 +142,6 @@ namespace UnityBHL
 
       if(shown == 0)
         EditorGUILayout.HelpBox("No tracked VMs to profile.", MessageType.Info);
-#else
-      EditorGUILayout.HelpBox(
-        "Add BHL_PROFILER to Scripting Define Symbols to time script functions, native calls and " +
-        "coroutine ticks - as a table here, or as samples in the Unity Profiler timeline.",
-        MessageType.Info);
 #endif
     }
   }
