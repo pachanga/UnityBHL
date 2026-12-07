@@ -5,6 +5,64 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.51.0] - 2026-12-07
+
+### Added
+- `unity.Vector3` and `unity.Quaternion` are value types (bhl 3.0.0-beta36's
+  `ClassSymbolNative.is_value_type`): comparing one with `null`, assigning `null` to one or
+  reaching through it with `?.` is a compile error naming the type instead of a check which was
+  always false. Set unguarded, so the `.cs` reader sees it too and the LSP and the CLI agree with
+  Unity - which needs beta39's reader, that takes a member assignment. `Transform`, `Rigidbody`
+  and `GameObject` are references and unchanged
+- bindgen: `[BhlClass]` takes `ValueType = ValueTypeEncoding.Auto | Custom | Pooled`, saying that the
+  class is a value type and **how** its value is kept in a `Val`. `Auto` **picks the cheapest
+  representation which fits** - the Val's own numbers when the layout allows it (codec generated
+  from the properties), else a pooled holder beside it - while `Custom` (the numbers, your
+  `Val.Encode`/`Val.Decode`) and `Pooled` are taken as written. Neither allocates on a write and
+  neither is ever null, so what `Auto` picked isn't observable from a script. One property in place of the
+  three independent bools `Pod`/`CustomRW`/`AutoCodec`, whose two illegal combinations had to be
+  caught at generation time and where `CustomRW = true, AutoCodec = true` contradicted itself - the
+  read/write being generated, not custom. **Fully compatible**: the three legacy flags are still
+  read and keep behaving *exactly* as they did - `Pod = true` is still a raw box, nullable, re-boxed
+  on every write, and `CustomRW`/`AutoCodec` are unchanged - so upgrading the package changes no
+  existing binding. Only an explicit `ValueType` opts into the new behaviour, a declaration at a time.
+  The three are `[Obsolete]` now, so each legacy declaration warns with what it maps onto and that
+  migrating **changes behaviour** - they are not drop-in equivalents, the new ones are value types
+- bindgen backs a `ValueType = ValueTypeEncoding.Pooled` `[BhlClass]` with bhl's pooled
+  `ValHolder<T>` rather than a raw box - nothing is boxed, despite what the old `Pod` suggested.
+  The legacy `Pod = true` keeps the raw box; migrating the declaration is what takes this up.
+  The generated setter wrote `ctx.obj = f` after every field write - a copy on write which always
+  copied, so **every** `rect.x = ..` from a script allocated a box (drm's `Rect` and `ConfArc`).
+  `ValHolder.MutableRef` writes straight through when nothing else holds the value and copies into
+  a pooled holder only when it's shared, so the semantics are the same and 100k unshared field
+  writes allocate ~6 KB of fixed JIT noise instead of 2.4 MB. Reads go through `Ref`, a method's
+  self through `MutableRef` (so a method which changes self needs no write back), and the value is
+  refcounted (`SetObj`, not `SetObjNoRefc`) - `MutableRef` decides by that count.
+  `ValHolder<T>` requires a struct, which a `Pooled` declaration always was
+- bindgen marks a class declared with `ValueType` never null (`cl.is_value_type = true`), so comparing one with
+  `null`, assigning `null` to it or reaching through it with `?.` is a compile error naming the type
+  rather than a check which was always false. An `Auto`/`Custom` one has no null to hold at all; a
+  `Pooled` one gets a `cl.default_init` saying what its zero is, so a declared and never assigned
+  variable holds a pooled holder instead of nothing - reading a field of one used to throw a
+  `NullReferenceException`. Needs bhl 3.0.0-beta40's `ClassSymbolNative.default_init`.
+  A class bound without `ValueType` is unaffected and still nullable - a legacy `Pod = true` and a
+  native C# struct included; that stays the way to say "unset is a state this has". Emitted unguarded, so the `.cs` reader
+  sees it and the LSP and the CLI agree with the host
+- BHL VM Stats has an **Opcodes** section: `Dump` and `Reset` for bhl 3.0.0-beta38's
+  `VM.OpcodeStats`, the dump shown selectable rather than logged since what you do with it is
+  copy it. The counting lives in the VM's exec loop, so it's there only with `BHL_OPCODE_STATS`
+  in Scripting Define Symbols - the section says so when it's off
+
+### Changed
+- Needs `com.bitgames.bhl` 3.0.0-beta40 (was beta27). `BHL.AttachBytecode` calls
+  `BindingsRegistry.EnsureRequiredBindings`, which beta32 renamed `RegisterRequiredBindings` to:
+  it version checks what the `Types` already carries and consults the registry only for the rest,
+  so a host registering its own bindings (`Types.RegisterBindings`) never triggers the domain scan.
+  beta34 kept the old name as an `[Obsolete]` forwarder, so this was a warning rather than a break
+- `BHL.AttachDebugServer` in a **player** now needs `BHL_DEBUGGER` defined: since beta38 the VM
+  only calls into the debugger under `UNITY_EDITOR` or `BHL_DEBUGGER`, and `StartListening` throws
+  without one instead of listening for breakpoints that would never fire. The editor is unaffected
+
 ## [0.50.0] - 2026-11-26
 
 ### Added

@@ -206,6 +206,9 @@ internal class HandParser : ICsParser
         decl.Parent = named.Expr.Str;
       else if(named.NameEquals == "New" && named.Expr.Bool != null)
         decl.New = named.Expr.Bool.Value;
+      else if(named.NameEquals == "ValueType" && named.Expr.Ident != null)
+        decl.ValueType = ValueTypeEncodings.Parse(named.Expr.Ident, named.Pos);
+      //NOTE: the legacy spellings, kept as they were - see UnityBHL.BhlClassAttribute
       else if(named.NameEquals == "Pod" && named.Expr.Bool != null)
         decl.Pod = named.Expr.Bool.Value;
       else if(named.NameEquals == "CustomRW" && named.Expr.Bool != null)
@@ -215,7 +218,7 @@ internal class HandParser : ICsParser
       else if((named.NameEquals == "Implements" || named.NameEquals == "Inherits") && named.Expr.Items != null && named.Expr.Items.All(e => e.Str != null))
         (named.NameEquals == "Implements" ? decl.Implements : decl.Inherits).AddRange(named.Expr.Items.Select(e => e.Str));
       else
-        throw new GenException(named.Pos, "expected Parent = \"..\", New, Pod, CustomRW or AutoCodec = true|false, Implements or Inherits = new[] { \"..\" }");
+        throw new GenException(named.Pos, "expected Parent = \"..\", New = true|false, ValueType = ValueTypeEncoding.Auto|Custom|Pooled, Implements or Inherits = new[] { \"..\" }");
     }
 
     foreach(var member in i.Members)
@@ -337,6 +340,8 @@ internal class HandParser : ICsParser
     //NOTE: a string literal, not an interpolated one
     public string Str;
     public bool? Bool;
+    //NOTE: the last part of a dotted name which isn't a literal - an enum member, ValEncoding.Custom
+    public string Ident;
     public TypeDecl TypeOf;
     //NOTE: the names of nameof(A.B.C), the last one is a member access if NameOfMember
     public List<string> NameOf;
@@ -1321,6 +1326,10 @@ internal class HandParser : ICsParser
         e.Str = first.Value;
       else if(count == 1 && first.Kind == Tk.Id && (first.Text == "true" || first.Text == "false"))
         e.Bool = first.Text == "true";
+      //NOTE: A.B.C - the last part is what names the value, as an enum member does
+      else if(first.Kind == Tk.Id && count % 2 == 1 &&
+              Enumerable.Range(0, count).All(i => i % 2 == 0 ? toks[from + i].Kind == Tk.Id : toks[from + i].Text == "."))
+        e.Ident = toks[to - 1].Text;
       else if(count >= 4 && first.Text == "typeof" && toks[from + 1].Text == "(" && toks[to - 1].Text == ")")
       {
         int save = p;

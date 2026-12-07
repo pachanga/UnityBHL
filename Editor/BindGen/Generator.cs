@@ -28,6 +28,9 @@ internal class Generator
   readonly Dictionary<Config, Names> names = new Dictionary<Config, Names>();
   //NOTE: custom_rw: of all the configs
   readonly HashSet<string> custom_rw = new HashSet<string>();
+  //NOTE: the native types of the Pooled classes - their args, returns and fields go through
+  //      ValHolder<T>, so they can't be read as a plain (T)val.obj
+  readonly HashSet<string> pooled = new HashSet<string>();
   //NOTE: the layouts of the AutoCodec classes, a property per Val number
   readonly Dictionary<ClassDecl, List<FieldDecl>> codecs = new Dictionary<ClassDecl, List<FieldDecl>>();
   static readonly string[] codec_slots = { "num", "_num2", "_num3", "_num4" };
@@ -166,7 +169,7 @@ internal class Generator
 
     var types = new HashSet<string>(decls.Binds.Select(b => b.Type).Concat(decls.BindAlls.Select(b => b.Type)));
     //NOTE: an AutoCodec one's native fields are checked against its layout when the type is in the sources
-    foreach(var c in decls.Classes.Where(c => c.AutoCodec))
+    foreach(var c in decls.Classes.Where(c => c.GeneratedCodec()))
       types.Add(c.NativeType.Name);
     foreach(var c in decls.Classes.Where(c => c.MemberRefs.Count > 0))
     {
@@ -224,14 +227,20 @@ internal class Generator
       CheckName(c.Name, c.Pos);
       if(!seen_classes.Add(c.Name))
         throw new GenException(c.Pos, $"class '{c.Name}' is bound twice");
-      if(c.Pod && c.CustomRW)
-        throw new GenException(c.Pos, $"class '{c.Name}' is either Pod or CustomRW");
+      //NOTE: Auto picks the cheapest representation which fits: the Val's own numbers when the
+      //      layout allows it, else a pooled holder beside it. Neither allocates on a write and
+      //      neither is ever null, so the choice isn't observable from a script - only Custom and
+      //      Pooled, which say exactly what they want, are taken as written
+      if(c.ValueType == ValueTypeEncoding.Auto)
+        c.ValueType = TryAutoCodec(c, out var auto_layout) ? ValueTypeEncoding.Auto : ValueTypeEncoding.Pooled;
       //NOTE: its args and returns are marshalled by Encode/Decode too, as the custom_rw of the config
-      if(c.CustomRW)
+      if(c.InVal())
         custom_rw.Add(c.NativeType.Name);
-      if(c.AutoCodec)
+      if(c.Pooled())
+        pooled.Add(c.NativeType.Name);
+      if(c.GeneratedCodec())
         codecs[c] = CheckAutoCodec(c);
-      if(c.IsInterface && (c.Parent != null || c.New || c.Pod || c.CustomRW || c.Fields.Count > 0 || c.MemberRefs.Count > 0 || c.Implements.Count > 0))
+      if(c.IsInterface && (c.Parent != null || c.New || c.ValueType != ValueTypeEncoding.None || c.Pod || c.CustomRW || c.Fields.Count > 0 || c.MemberRefs.Count > 0 || c.Implements.Count > 0))
         throw new GenException(c.Pos, $"interface '{c.Name}' has only methods and Inherits");
       if(!c.IsInterface && c.Inherits.Count > 0)
         throw new GenException(c.Pos, $"class '{c.Name}' implements interfaces by Implements, Inherits is an interface's");
@@ -424,6 +433,8 @@ internal class Generator
     Enum,
     Obj,
     CustomRW,
+    //NOTE: a value type held in Val.obj by a pooled ValHolder<T>, see ValueTypeEncoding.Pooled
+    Pooled,
     Tuple,
     //NOTE: IList<T>, Items[0] is T
     Arr,
@@ -450,8 +461,10 @@ internal class Generator
     public TypeRef Ret;
     //NOTE: a coroutine Func
     public bool IsCoro;
-    //NOTE: the self of a Pod class, a boxed value type
-    public bool IsPod;
+    //NOTE: the self of a legacy Pod class - a raw box in Val.obj, written back after a call
+    public bool IsRawBox;
+    //NOTE: the self of a legacy Pod class - a raw box in Val.obj, written back after a call
+    //NOTE: the self of a Pooled class
 
     //NOTE: the type of a C# variable holding the value
     public string Native => Kind == Kind.Any ? "bhl.Val" : Cs;
@@ -495,10 +508,24 @@ internal class Generator
   //NOTE: the layout of a generated codec is the declaration's get/set properties, the native ones of the same names:
   //      the native type may be out of the sources (UnityEngine.Vector3); when it's in them, each of its non-private
   //      instance fields must be in the layout, else its value would be lost in the Val
+  //NOTE: the same question CheckAutoCodec answers, without the explanation - Auto falls back to
+  //      Pooled rather than refusing, so there is nothing to explain
+  bool TryAutoCodec(ClassDecl c, out List<FieldDecl> layout)
+  {
+    layout = null;
+    try
+    {
+      layout = CheckAutoCodec(c);
+      return true;
+    }
+    catch(GenException)
+    {
+      return false;
+    }
+  }
+
   List<FieldDecl> CheckAutoCodec(ClassDecl c)
   {
-    if(!c.CustomRW)
-      throw new GenException(c.Pos, $"class '{c.Name}': AutoCodec is of a CustomRW one, CustomRW = true is expected too");
     var layout = c.Fields.Where(f => f.Get && f.Set && f.Native == null).ToList();
     if(layout.Count == 0)
       throw new GenException(c.Pos, $"class '{c.Name}': AutoCodec takes its layout from the {{ get; set; }} properties, there are none");
@@ -588,7 +615,7 @@ internal class Generator
   {
     //NOTE: [BhlType("Name")], e.g. a C# IList as the IList class rather than []any; a custom_rw one is still kept in Val
     if(bhl_type != null)
-      return new TypeRef { Kind = t.Name != null && custom_rw.Contains(t.Name) ? Kind.CustomRW : Kind.Obj, Cs = t.Text, Bhl = bhl_type };
+      return new TypeRef { Kind = t.Name == null ? Kind.Obj : custom_rw.Contains(t.Name) ? Kind.CustomRW : pooled.Contains(t.Name) ? Kind.Pooled : Kind.Obj, Cs = t.Text, Bhl = bhl_type };
     if(t.Keyword != null)
     {
       if(t.Keyword == "void" && is_return)
@@ -641,7 +668,7 @@ internal class Generator
     }
     else if(t.Name != null && t.GenericArgs == null)
     {
-      var kind = t.Name == "Val" ? Kind.Any : custom_rw.Contains(t.Name) ? Kind.CustomRW : decls.Enums.Contains(t.Name) ? Kind.Enum : Kind.Obj;
+      var kind = t.Name == "Val" ? Kind.Any : custom_rw.Contains(t.Name) ? Kind.CustomRW : pooled.Contains(t.Name) ? Kind.Pooled : decls.Enums.Contains(t.Name) ? Kind.Enum : Kind.Obj;
       var n = names[cur];
       string bhl_name;
       if(n.full_type_names.TryGetValue(FullName(t), out var named))
@@ -733,6 +760,9 @@ internal class Generator
         return $"({t.Cs})((int){val}.num)";
       case Kind.CustomRW:
         return null;
+      //NOTE: a copy of the held struct - the holder is shared, the value is not
+      case Kind.Pooled:
+        return $"ValHolder<{t.Cs}>.Ref({val})";
       default:
         return ConvExpr(t, "To", val) ?? $"({t.Cs}){val}.obj";
     }
@@ -764,6 +794,9 @@ internal class Generator
         return $"{val}.SetInt((int){native});";
       case Kind.CustomRW:
         return $"{val}.Encode({native});";
+      //NOTE: a fresh holder, rented from the pool with one reference which the Val takes over
+      case Kind.Pooled:
+        return $"{val} = ValHolder<{t.Cs}>.NewVal(Types_{Id(t.Bhl)}.Value, {native});";
       //NOTE: a native function returning its array argument gives BHL its own array back
       case Kind.Arr:
         return $"{t.ProxyField}.SetList(ref {val}, {native});";
@@ -902,7 +935,7 @@ internal class Generator
   {
     var cl = new Class {
       Decl = c,
-      Self = new TypeRef { Kind = c.CustomRW ? Kind.CustomRW : Kind.Obj, Cs = c.NativeType.Text, Bhl = c.Name, IsPod = c.Pod },
+      Self = new TypeRef { Kind = c.InVal() ? Kind.CustomRW : c.Pooled() ? Kind.Pooled : Kind.Obj, Cs = c.NativeType.Text, Bhl = c.Name, IsRawBox = c.RawBox() },
       Fields = c.Fields.Select(f => (f, Resolve(f.Type, false, is_field: true, bhl_type: f.BhlType))).ToList(),
       Methods = c.Methods.Select(ResolveFunc).ToList(),
     };
@@ -1010,7 +1043,7 @@ internal class Generator
       {
         var cs = c.Decl.NativeType.Text;
         sb.Append($"static public class Types_{Id(c.Decl.Name)} {{\n  static public IType Value;\n");
-        if(c.Decl.CustomRW)
+        if(c.Decl.InVal())
         {
           sb.Append($"  static public Val ToVal({cs} v) {{ var dv = new Val(); dv.Encode(v); return dv; }}\n");
           sb.Append($"  static public {cs} FromVal(Val v) {{ {cs} r = default; v.Decode(ref r); return r; }}\n");
@@ -1024,7 +1057,7 @@ internal class Generator
       }
       sb.Append("#endif\n\n");
     }
-    var auto_codecs = classes.Where(c => c.Decl.AutoCodec).ToList();
+    var auto_codecs = classes.Where(c => c.Decl.GeneratedCodec()).ToList();
     if(auto_codecs.Count > 0)
     {
       sb.Append("#if !BHL_FRONT\n");
@@ -1156,7 +1189,19 @@ internal class Generator
       sb.Append($"    static void ctor_{name}(VM.ExecState exec, ref Val v, IType type)\n    {{\n");
       sb.Append("    #if !BHL_FRONT\n");
       sb.Append($"      var o = new {native}();\n");
-      sb.Append(c.Decl.CustomRW ? "      v.Encode(o);\n" : "      v.SetObjNoRefc(o, type);\n");
+      sb.Append(
+        c.Decl.InVal() ? "      v.Encode(o);\n" :
+        //NOTE: SetObj, not SetObjNoRefc - a holder is refcounted, and MutableRef's copy on write
+        //      is decided by that count
+        c.Decl.Pooled() ? $"      v = ValHolder<{native}>.NewVal(type, o);\n" :
+        "      v.SetObjNoRefc(o, type);\n");
+      sb.Append("    #endif\n    }\n\n");
+    }
+    if(c.Decl.Pooled())
+    {
+      sb.Append($"    static void zero_{name}(VM.ExecState exec, ref Val v, IType type)\n    {{\n");
+      sb.Append("    #if !BHL_FRONT\n");
+      sb.Append($"      v = ValHolder<{native}>.NewVal(type, default({native}));\n");
       sb.Append("    #endif\n    }\n\n");
     }
     sb.Append($"    var cl = new ClassSymbolNative({OriginCode(c.Decl.Pos)}, \"{ShortName(c.Decl.Name)}\",\n");
@@ -1165,10 +1210,23 @@ internal class Generator
     sb.Append($"      creator: {(c.Decl.New ? "ctor_" + name : "null")}\n");
     sb.Append("      #if !BHL_FRONT\n");
     sb.Append($"      , native_type: typeof({native})\n");
-    if(c.Decl.CustomRW)
+    if(c.Decl.InVal())
       sb.Append($"      , native_object_getter: (v) => {{ {native} tmp = default; v.Decode(ref tmp); return tmp; }}\n");
     sb.Append("      #endif\n");
     sb.Append("    );\n");
+    //NOTE: an Auto or Custom one lives in the Val's own numbers, so it has no null to hold:
+    //      comparing it with null, assigning null to it or reaching through it with '?.' is a
+    //      compile error naming the type rather than a check which is always false. NOT a Pooled
+    //      one - its holder is a reference in Val.obj and the creator runs only for an explicit
+    //      new(), so a declared and unassigned variable really is null there.
+    //      Unguarded, so the .cs reader sees it and the LSP and the CLI agree (needs bhl beta39)
+    if(c.Decl.IsValueType())
+      sb.Append("    cl.is_value_type = true;\n");
+    //NOTE: a value type has no null to be, and zeroed Val slots would leave a Pooled one with no
+    //      holder at all - so it says what its zero is. Not the creator: that one is what 'new X()'
+    //      gives, which a binding may choose to be something else
+    if(c.Decl.Pooled())
+      sb.Append($"    cl.default_init = zero_{name};\n");
     sb.Append($"    {NsScope("types.ns", c.Decl.Name)}.Define(cl);\n\n");
 
     foreach(var (f, t) in c.Fields)
@@ -1180,9 +1238,12 @@ internal class Generator
         sb.Append($"      static void get_{name}_{f.Name}(VM.ExecState exec, Val ctx, ref Val v, FieldSymbol fld)\n      {{\n");
         sb.Append("      #if !BHL_FRONT\n");
         //NOTE: as metagen_bhl_bind: a Pod one is read in place
-        if(c.Decl.CustomRW)
+        if(c.Decl.InVal())
           sb.Append($"        {native} f = default; ctx.Decode(ref f);\n");
-        else if(c.Decl.Pod)
+        else if(c.Decl.Pooled())
+          sb.Append($"        ref var f = ref ValHolder<{native}>.Ref(ctx);\n");
+        //NOTE: the legacy Pod, read in place out of the box
+        else if(c.Decl.RawBox())
           sb.Append($"        ref var f = ref System.Runtime.CompilerServices.Unsafe.Unbox<{native}>(ctx.obj);\n");
         else
           sb.Append($"        var f = ({native})ctx.obj;\n");
@@ -1193,8 +1254,11 @@ internal class Generator
       {
         sb.Append($"      static void set_{name}_{f.Name}(VM.ExecState exec, ref Val ctx, Val v, FieldSymbol fld)\n      {{\n");
         sb.Append("      #if !BHL_FRONT\n");
-        if(c.Decl.CustomRW)
+        if(c.Decl.InVal())
           sb.Append($"        {native} f = default; ctx.Decode(ref f);\n");
+        //NOTE: writes straight through when nobody else holds the value, else into its own copy
+        else if(c.Decl.Pooled())
+          sb.Append($"        ref var f = ref ValHolder<{native}>.MutableRef(ref ctx);\n");
         else
           sb.Append($"        var f = ({native})ctx.obj;\n");
         //NOTE: Decode(..) needs a variable, not a property
@@ -1206,9 +1270,10 @@ internal class Generator
         else
           sb.Append($"        {Val2Native(t, "v", member)}\n");
         //NOTE: a value type is changed in a copy, it's written back
-        if(c.Decl.CustomRW)
+        //NOTE: a Pooled one needs no write back: MutableRef wrote into the Val's own holder
+        if(c.Decl.InVal())
           sb.Append("        ctx.Encode(f);\n");
-        else if(c.Decl.Pod)
+        else if(c.Decl.RawBox())
           sb.Append("        ctx.obj = f; //copy on write\n");
         sb.Append("      #endif\n      }\n");
       }
@@ -1337,8 +1402,15 @@ internal class Generator
     if(self != null)
     {
       sb.Append("      ref var dv_self = ref exec.GetSelfRef();\n");
-      sb.Append($"      {self.Native} __self = default;\n");
-      sb.Append($"      {Val2Native(self, "dv_self", "__self")}\n");
+      //NOTE: straight into the Val's own holder (copying first only if somebody else holds it),
+      //      so a method which changes self needs no write back - see SelfDone
+      if(self.Kind == Kind.Pooled)
+        sb.Append($"      ref var __self = ref ValHolder<{self.Cs}>.MutableRef(ref dv_self);\n");
+      else
+      {
+        sb.Append($"      {self.Native} __self = default;\n");
+        sb.Append($"      {Val2Native(self, "dv_self", "__self")}\n");
+      }
     }
     foreach(var a in f.Args)
       sb.Append($"      {a.type.Native} __{a.name} = default;\n");
@@ -1382,7 +1454,9 @@ internal class Generator
   {
     if(self.Kind == Kind.CustomRW)
       return "dv_self.Encode(__self);";
-    if(self.IsPod)
+    //NOTE: the legacy Pod: __self is a copy out of the box, so the method's changes go back by
+    //      re-boxing it - as it always did
+    if(self.IsRawBox)
       return "dv_self.obj = __self; //copy on write";
     return "dv_self._refc?.Release();";
   }

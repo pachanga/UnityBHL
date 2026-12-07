@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 
 //NOTE: runs the real Generator with BothParser, as 'bindgen --parser=both' used to: the generator drives the
@@ -59,6 +60,113 @@ public class ParserTests
   {
     var defines = LoadFixtureConfig("unused").Last().defines;
     Assert.DoesNotThrow(() => Run(new BothParser(new HandParser(defines), new RoslynParser(defines))));
+  }
+
+  //NOTE: an explicit ValueType is what makes a class a value type - never null, so the type checker
+  //      refuses 'x == null' on it. The legacy Pod keeps its old nullable self, which is the whole
+  //      point of leaving it alone
+  [Test]
+  public void ValueTypeClassesAreMarkedAndOthersAreNot()
+  {
+    var result_dir = Path.Combine(Path.GetTempPath(), "bindgen_tests_" + Guid.NewGuid().ToString("N"));
+    try
+    {
+      var confs = LoadFixtureConfig(result_dir);
+      new Generator(confs, new HandParser(confs.Last().defines)).Run();
+
+      var marked = new SortedSet<string>();
+      var plain = new SortedSet<string>();
+      var block = new Regex(@"var cl = new ClassSymbolNative\((?<body>.*?)types\.ns\.Define\(cl\);",
+        RegexOptions.Singleline);
+      //NOTE: the last quoted string before the super class argument is the BHL name - the Origin
+      //      before it carries the declaration's file path, quotes and all
+      var name = new Regex(@"""(?<n>[^""]*)""\s*,\s*(?:new ProxyType\(\)|types\.T\()");
+
+      foreach(var file in Directory.GetFiles(result_dir, "*.cs"))
+      {
+        foreach(Match m in block.Matches(File.ReadAllText(file)))
+        {
+          var body = m.Groups["body"].Value;
+          var n = name.Match(body).Groups["n"].Value;
+          (body.Contains("cl.is_value_type = true;") ? marked : plain).Add(n);
+        }
+      }
+
+      Assert.That(marked, Is.EquivalentTo(new[] { "Coord", "Spot" }),
+        "marked: " + string.Join(",", marked) + " plain: " + string.Join(",", plain));
+      Assert.That(plain, Does.Contain("Bag"), "a class which isn't a value type stays nullable");
+      Assert.That(plain, Does.Contain("Pod"), "the legacy 'Pod = true' keeps behaving as it did");
+      //NOTE: Vec is a native struct bound as an ordinary class - a struct on the C# side doesn't
+      //      make it a value type to BHL, only the declaration does
+      Assert.That(plain, Does.Contain("Vec"), "a struct bound without ValueType stays nullable");
+    }
+    finally
+    {
+      if(Directory.Exists(result_dir))
+        Directory.Delete(result_dir, true);
+    }
+  }
+
+  //NOTE: what each spelling means, both parsers. The legacy ones keep behaving as they did and are
+  //      deliberately NOT value types: a project upgrades the package without its bindings changing
+  //      - "in Val", "pooled", "raw box", "is a value type"
+  [TestCase("ValueType = ValueTypeEncoding.Auto",   true,  false, false, true)]
+  [TestCase("ValueType = ValueTypeEncoding.Custom", true,  false, false, true)]
+  [TestCase("ValueType = ValueTypeEncoding.Pooled", false, true,  false, true)]
+  [TestCase("ValueType = UnityBHL.ValueTypeEncoding.Pooled", false, true, false, true)]
+  [TestCase("Pod = true",                           false, false, true,  false)]
+  [TestCase("CustomRW = true",                      true,  false, false, false)]
+  [TestCase("CustomRW = true, AutoCodec = true",    true,  false, false, false)]
+  [TestCase("AutoCodec = true, CustomRW = true",    true,  false, false, false)]
+  [TestCase("",                                     false, false, false, false)]
+  public void EachSpellingMeansWhatItMeant(string attr_args, bool in_val, bool pooled, bool raw_box, bool is_value_type)
+  {
+    var src = @"
+using UnityBHL;
+namespace Fx
+{
+[BhlClass(typeof(Fx.Thing)" + (attr_args.Length > 0 ? ", " + attr_args : "") + @")]
+interface Thing
+{
+  float X { get; set; }
+}
+}
+";
+    foreach(var parser in new ICsParser[] { new HandParser(new List<string>()), new RoslynParser(new List<string>()) })
+    {
+      var decls = new CsDecls();
+      parser.ParseDecls("decls.cs", src, decls);
+      Assert.That(decls.Classes.Count, Is.EqualTo(1), parser.GetType().Name);
+      var c = decls.Classes[0];
+      var who = $"{parser.GetType().Name}: [{attr_args}]";
+      Assert.That(c.InVal(), Is.EqualTo(in_val), who + " InVal");
+      Assert.That(c.Pooled(), Is.EqualTo(pooled), who + " Pooled");
+      Assert.That(c.RawBox(), Is.EqualTo(raw_box), who + " RawBox");
+      Assert.That(c.IsValueType(), Is.EqualTo(is_value_type), who + " IsValueType");
+    }
+  }
+
+  //NOTE: AutoCodec only generates a codec alongside CustomRW, as it always did
+  [TestCase("CustomRW = true, AutoCodec = true", true)]
+  [TestCase("CustomRW = true", false)]
+  [TestCase("ValueType = ValueTypeEncoding.Auto", true)]
+  [TestCase("ValueType = ValueTypeEncoding.Custom", false)]
+  public void GeneratedCodecIsAskedForTheSameWays(string attr_args, bool expected)
+  {
+    var src = @"
+using UnityBHL;
+namespace Fx
+{
+[BhlClass(typeof(Fx.Thing), " + attr_args + @")]
+interface Thing
+{
+  float X { get; set; }
+}
+}
+";
+    var decls = new CsDecls();
+    new HandParser(new List<string>()).ParseDecls("decls.cs", src, decls);
+    Assert.That(decls.Classes[0].GeneratedCodec(), Is.EqualTo(expected), attr_args);
   }
 
   //NOTE: the fixtures are worth checking against only if they're actually parsed into something

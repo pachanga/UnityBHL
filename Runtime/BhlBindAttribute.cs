@@ -40,6 +40,21 @@ public class BhlCoroutineAttribute : Attribute
   public BhlCoroutineAttribute(string name) {}
 }
 
+//NOTE: how a value type's value is kept in a Val - see [BhlClass]'s ValueType
+public enum ValueTypeEncoding
+{
+  //NOTE: not a value type: the object lives in Val.obj and a variable which was never assigned is null
+  None = 0,
+  //NOTE: in the Val's own numbers, the codec generated from the declaration's get/set properties
+  //      (bool, the numbers, enums; long and ulong as bits), at most 4 of them, as a Val keeps 4
+  Auto,
+  //NOTE: in the Val's own numbers, by the project's Val.Encode(T) and Val.Decode(ref T) (@bhl_custom_rw in meta)
+  Custom,
+  //NOTE: in a pooled ValHolder<T> beside the Val (POD in meta) - nothing is boxed, a write goes
+  //      straight through unless somebody else holds the value, and then into its own copy
+  Pooled,
+}
+
 //NOTE: the interface declares the BHL class of the native type, named as the interface or 'name' (in a namespace of
 //      their own the interfaces don't hide the native types they're named after): its properties are fields
 //      ({ get; set; } tell what BHL may do), its methods are called on the native object ([BhlStatic] ones on its type).
@@ -57,13 +72,24 @@ public class BhlClassAttribute : Attribute
   public bool New;
   //NOTE: the BHL names of the interfaces the class implements declared elsewhere; [BhlInterface] ones are the bases
   public string[] Implements;
-  //NOTE: a value type kept boxed in the BHL value (POD in meta): changed in a copy which is written back
+  //NOTE: a value type, and how its value is kept in a Val:
+  //      ValueType = ValueTypeEncoding.Auto | Custom | Pooled. An Auto or Custom one lives in the
+  //      Val itself and so is never null, which the type checker knows (is_value_type); a Pooled
+  //      one lives beside it in a holder, and says what its zero is so it is never null either
+  public ValueTypeEncoding ValueType;
+  //NOTE: the legacy flags, kept behaving exactly as they always did so that upgrading the package
+  //      moves no existing binding. They are NOT the same thing as ValueType: none of them makes
+  //      the class a value type to BHL, so one stays nullable. Migrating is a behaviour change,
+  //      worth testing - see the ValueType each maps onto below
+  [Obsolete("Replaced by ValueType = ValueTypeEncoding.Pooled - which, unlike Pod, is a value type: " +
+            "never null, and held by a pooled ValHolder<T> rather than re-boxed on every write. " +
+            "Migrating changes behaviour, test it")]
   public bool Pod;
-  //NOTE: a value type kept in the BHL value itself by the project's Val.Encode(T) and Val.Decode(ref T)
-  //      (@bhl_custom_rw in meta), its args and returns too
+  [Obsolete("Replaced by ValueType = ValueTypeEncoding.Custom (with AutoCodec: ValueTypeEncoding.Auto) - " +
+            "which, unlike CustomRW, is a value type: never null. Migrating changes behaviour, test it")]
   public bool CustomRW;
-  //NOTE: of a CustomRW one: Encode, Decode and ToVal are generated, the layout is the declaration's get/set properties
-  //      (bool, the numbers, enums; long and ulong as bits), at most 4 of them, as the Val keeps 4 numbers
+  [Obsolete("Replaced by ValueType = ValueTypeEncoding.Auto - which, unlike AutoCodec, also makes the " +
+            "class a value type: never null. Migrating changes behaviour, test it")]
   public bool AutoCodec;
 
   public BhlClassAttribute(Type type, params string[] members) {}

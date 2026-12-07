@@ -39,6 +39,10 @@ static class Script
   [BhlBind]
   public static bool TryThing(int input) => true;
 
+  //NOTE: a Boxed value as an argument and as a return
+  [BhlBind]
+  public static Pod ShiftPod(Pod p, int by) => p;
+
   //NOTE: lists and 'any': IList<T> for a parameter, RefcList<T> for a return, Val is any
   [BhlBind]
   public static RefcList<int> Numbers(IList<int> xs, IList<string> names, Val any) => null;
@@ -100,6 +104,20 @@ struct Vec
 struct Pod
 {
   public int A { get; set; }
+  //NOTE: changes self - a Boxed one is called through a mutable ref, so it isn't lost
+  public void Bump(int by) { A += by; }
+}
+
+struct Coord
+{
+  public float X { get; set; }
+  public float Y { get; set; }
+}
+
+struct Spot
+{
+  public float X { get; set; }
+  public float Y { get; set; }
 }
 
 interface IWidget

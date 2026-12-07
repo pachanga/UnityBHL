@@ -45,9 +45,45 @@ namespace UnityBHL
 
         if(i == 0)
           EditorGUILayout.HelpBox("No tracked VMs.", MessageType.Info);
+
+        DrawOpcodeStats();
       }
 
       EditorGUILayout.EndScrollView();
+    }
+
+    string _opcodes;
+
+    //NOTE: the counters are global, not per VM - they're per thread inside bhl and merged by
+    //      Dump(). Counting is in the exec loop, so bhl compiles it out unless BHL_OPCODE_STATS
+    //      is in Scripting Define Symbols, which is project wide and so reaches bhl's assembly too
+    void DrawOpcodeStats()
+    {
+      EditorGUILayout.Space();
+      GUILayout.Label("=== Opcodes ===");
+
+#if BHL_OPCODE_STATS
+      using(new EditorGUILayout.HorizontalScope())
+      {
+        if(GUILayout.Button("Dump"))
+          _opcodes = VM.OpcodeStats.Dump();
+        if(GUILayout.Button("Reset"))
+        {
+          VM.OpcodeStats.Reset();
+          _opcodes = null;
+        }
+      }
+
+      //NOTE: selectable rather than logged - the dump is long and what you do with it is copy it
+      if(!string.IsNullOrEmpty(_opcodes))
+        EditorGUILayout.SelectableLabel(_opcodes, EditorStyles.textArea,
+          GUILayout.ExpandHeight(true), GUILayout.MinHeight(200));
+#else
+      EditorGUILayout.HelpBox(
+        "Add BHL_OPCODE_STATS to Scripting Define Symbols to count executed opcodes and " +
+        "adjacent pairs. It counts in the VM's exec loop, so leave it off when measuring speed.",
+        MessageType.Info);
+#endif
     }
 
     //NOTE: BHL.VM's own status is shown in the Control Panel instead - this is for any

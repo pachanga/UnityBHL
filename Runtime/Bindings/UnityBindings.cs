@@ -95,6 +95,10 @@ namespace UnityBHL
         , v => v.DecodeVector3()
 #endif
       );
+      //NOTE: a value - never absent, so 'vec3 == null', assigning null to one or reaching
+      //      through it with '?.' is a compile error naming the type instead of a check that
+      //      is always false. Unguarded, so the reader sees it too and the LSP/CLI agree
+      vec3.is_value_type = true;
       ns.Define(vec3);
 
       vec3.Define(new FieldSymbol(new Origin(), "x", Types.Float
@@ -125,6 +129,7 @@ namespace UnityBHL
         , v => v.DecodeQuaternion()
 #endif
       );
+      quat.is_value_type = true;
       ns.Define(quat);
 
       quat.Define(new FieldSymbol(new Origin(), "x", Types.Float

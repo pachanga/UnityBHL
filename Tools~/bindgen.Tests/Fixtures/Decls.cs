@@ -60,11 +60,29 @@ interface VecDecl
   float Y { get; set; }
 }
 
-//NOTE: a value type kept boxed
-[BhlClass(typeof(Fixtures.Src.Pod), Pod = true)]
+//NOTE: boxed in Val.obj, in the legacy form on purpose - 'Pod = true' still has to read as
+//      ValEncoding.Boxed, so a declarations file migrates when it's touched
+[BhlClass(typeof(Fixtures.Src.Pod), New = true, Pod = true)]
 interface Pod
 {
   int A { get; set; }
+  void Bump(int by);
+}
+
+//NOTE: kept in the Val itself, its codecs generated from the properties
+[BhlClass(typeof(Fixtures.Src.Coord), ValueType = ValueTypeEncoding.Auto)]
+interface Coord
+{
+  float X { get; set; }
+  float Y { get; set; }
+}
+
+//NOTE: kept in the Val itself, the project's own Val.Encode/Val.Decode
+[BhlClass(typeof(Fixtures.Src.Spot), ValueType = ValueTypeEncoding.Custom)]
+interface Spot
+{
+  float X { get; set; }
+  float Y { get; set; }
 }
 
 //NOTE: an interface of a native interface

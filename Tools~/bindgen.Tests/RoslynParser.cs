@@ -158,9 +158,13 @@ internal class RoslynParser : ICsParser
       var prop = named.NameEquals.Name.Identifier.Text;
       if(prop == "Parent" && named.Expression is LiteralExpressionSyntax p && p.IsKind(SyntaxKind.StringLiteralExpression))
         decl.Parent = p.Token.ValueText;
+      //NOTE: ValueType = ValueTypeEncoding.Custom - the member's name alone, as the hand parser reads it
+      else if(prop == "ValueType" && named.Expression is MemberAccessExpressionSyntax ma)
+        decl.ValueType = ValueTypeEncodings.Parse(ma.Name.Identifier.Text, Pos(named));
       else if((prop == "New" || prop == "Pod" || prop == "CustomRW" || prop == "AutoCodec") && named.Expression is LiteralExpressionSyntax n && (n.IsKind(SyntaxKind.TrueLiteralExpression) || n.IsKind(SyntaxKind.FalseLiteralExpression)))
       {
         var flag = n.IsKind(SyntaxKind.TrueLiteralExpression);
+        //NOTE: the legacy spellings, kept as they were - see UnityBHL.BhlClassAttribute
         if(prop == "New")
           decl.New = flag;
         else if(prop == "Pod")
@@ -174,7 +178,7 @@ internal class RoslynParser : ICsParser
         && items.All(e => e is LiteralExpressionSyntax s && s.IsKind(SyntaxKind.StringLiteralExpression)))
         (prop == "Implements" ? decl.Implements : decl.Inherits).AddRange(items.Select(e => ((LiteralExpressionSyntax)e).Token.ValueText));
       else
-        throw new GenException(Pos(named), "expected Parent = \"..\", New, Pod, CustomRW or AutoCodec = true|false, Implements or Inherits = new[] { \"..\" }");
+        throw new GenException(Pos(named), "expected Parent = \"..\", New = true|false, ValueType = ValueTypeEncoding.Auto|Custom|Pooled, Implements or Inherits = new[] { \"..\" }");
     }
 
     foreach(var member in i.Members)

@@ -16,7 +16,7 @@ namespace UnityBHL
   {
     static VM _vm;
     static byte[] _lastBytecode;
-    //NOTE: guards AttachBytecode's one-time RegisterRequiredBindings call
+    //NOTE: guards AttachBytecode's one-time EnsureRequiredBindings call
     static bool _bindingsResolved;
 
     //NOTE: wrapped in VMTracker so the singleton shows up in the Control Panel by default
@@ -184,18 +184,19 @@ namespace UnityBHL
       AttachBytecode(bytes);
     }
 
-    //NOTE: cherry-picks bindings from BindingsRegistry per the bytecode's own embedded
-    //      required-bindings metadata, once per VM lifetime
+    //NOTE: version checks whatever the Types already carries and asks BindingsRegistry only for the
+    //      rest, per the bytecode's own required-bindings metadata, once per VM lifetime. A host which
+    //      registered its bindings itself (Types.RegisterBindings) never triggers the registry's scan
     static void AttachBytecode(byte[] bytes)
     {
       var loader = new ModuleLoader(_vm.types, new MemoryStream(bytes));
 
       if(!_bindingsResolved)
       {
-        BindingsRegistry.RegisterRequiredBindings(_vm.types, loader);
+        BindingsRegistry.EnsureRequiredBindings(_vm.types, loader);
 
         //NOTE: the VM's own module registry only mirrors types.modules once, at
-        //      construction time - anything RegisterRequiredBindings just added has to be
+        //      construction time - anything EnsureRequiredBindings just added has to be
         //      synced in explicitly, or imports resolving against the VM never find it
         foreach(var (name, _) in loader.RequiredBindings)
         {
@@ -297,6 +298,9 @@ namespace UnityBHL
     public static bool IsDebugSessionActive => GetDebugServer(_vm)?.IsConnected ?? false;
     public static bool IsDebugPaused => GetDebugServer(_vm)?.IsPaused ?? false;
 
+    //NOTE: a player needs BHL_DEBUGGER defined - since bhl 3.0.0-beta38 the VM only calls into the
+    //      debugger under UNITY_EDITOR or BHL_DEBUGGER, and StartListening throws without one rather
+    //      than listening for breakpoints which would never fire. The editor defines UNITY_EDITOR itself
     public static DebugSession AttachDebugServer(VM vm, int port, bool waitForClient = true)
     {
       if(vm == null)
