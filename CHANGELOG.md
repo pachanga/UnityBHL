@@ -5,6 +5,22 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.55.0] - 2026-12-07
+
+### Added
+- **BHL Profiler** window (BHL ▸ Profiler): per tracked VM, attach bhl's `ProfilerStats` and read
+  self/inclusive time and call counts per script function, native call and coroutine tick - or
+  attach `UnityProfiler` and have them sampled into the Unity Profiler timeline instead, next to
+  the engine work around them rather than inside one opaque `VM.Tick`. Its own window rather than
+  another VM Stats section: VM Stats is a live gauge, this is a measurement you start, play
+  through and read
+- `UnityProfiler`, a `bhl.IProfiler` forwarding to `UnityEngine.Profiling.Profiler`
+
+### Changed
+- the package now asks for bhl `3.0.0-beta41`, which is where the profiler is. 0.55.0 still
+  compiles against beta40 as long as `BHL_PROFILER` is off - everything new is behind the define,
+  `UnityProfiler.cs` included, because `bhl.IProfiler` doesn't exist in an older bhl at all
+
 ## [0.54.0] - 2026-12-07
 
 ### Added

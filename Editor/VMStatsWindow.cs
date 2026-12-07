@@ -66,13 +66,12 @@ namespace UnityBHL
     //      bhl assembly was loaded, which is a domain reload ago and tells you nothing
     string Measured(string dump)
     {
-      double secs = Time.unscaledTimeAsDouble - _opcodes_since;
-      //NOTE: <= 0 is also a Reset from a previous Play Mode session - the clock restarted under it
-      if(_opcodes_since < 0 || secs <= 0)
+      var span = StatsClock.Elapsed(_opcodes_since, out double secs);
+      //NOTE: no span is also a Reset from a previous Play Mode session - the clock restarted under it
+      if(span == null)
         return "counted since the bhl assembly loaded - press Reset, play, then Dump to measure a stretch\n";
 
-      var head = string.Format(System.Globalization.CultureInfo.InvariantCulture,
-        "counted over {0:F1} s of play since Reset", secs);
+      var head = "counted over " + span + " since Reset";
       //NOTE: the total is bhl's own first line, parsed back rather than counted a second time
       if(TryTotal(dump, out long total))
         head += string.Format(System.Globalization.CultureInfo.InvariantCulture,
