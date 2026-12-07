@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 using bhl;
@@ -46,6 +47,7 @@ namespace UnityBHL
         if(i == 0)
           EditorGUILayout.HelpBox("No tracked VMs.", MessageType.Info);
 
+        DrawValHolderStats();
         DrawOpcodeStats();
       }
 
@@ -109,19 +111,147 @@ namespace UnityBHL
       EditorGUILayout.Space();
       GUILayout.Label("=== Pools ===");
 
-      DrawPool("vrefs", vm.vrefs_pool.HitCount, vm.vrefs_pool.MissCount, vm.vrefs_pool.IdleCount, vm.vrefs_pool.BusyCount);
-      DrawPool("vlists", vm.vlsts_pool.HitCount, vm.vlsts_pool.MissCount, vm.vlsts_pool.IdleCount, vm.vlsts_pool.BusyCount);
-      DrawPool("vmaps", vm.vmaps_pool.HitCount, vm.vmaps_pool.MissCount, vm.vmaps_pool.IdleCount, vm.vmaps_pool.BusyCount);
-      DrawPool("fibers", vm.fibers_pool.HitCount, vm.fibers_pool.MissCount, vm.fibers_pool.IdleCount, vm.fibers_pool.BusyCount);
-      DrawPool("fptrs", vm.fptrs_pool.HitCount, vm.fptrs_pool.MissCount, vm.fptrs_pool.IdleCount, vm.fptrs_pool.BusyCount);
-      GUILayout.Label($"coros: {vm.coro_pool.NewCount - vm.coro_pool.DelCount}(busy)");
+      DrawPoolHeader();
+      DrawPool("vrefs", vm.vrefs_pool.HitCount, vm.vrefs_pool.MissCount, vm.vrefs_pool.IdleCount.ToString(), vm.vrefs_pool.BusyCount);
+      DrawPool("vlists", vm.vlsts_pool.HitCount, vm.vlsts_pool.MissCount, vm.vlsts_pool.IdleCount.ToString(), vm.vlsts_pool.BusyCount);
+      DrawPool("vmaps", vm.vmaps_pool.HitCount, vm.vmaps_pool.MissCount, vm.vmaps_pool.IdleCount.ToString(), vm.vmaps_pool.BusyCount);
+      DrawPool("fibers", vm.fibers_pool.HitCount, vm.fibers_pool.MissCount, vm.fibers_pool.IdleCount.ToString(), vm.fibers_pool.BusyCount);
+      DrawPool("fptrs", vm.fptrs_pool.HitCount, vm.fptrs_pool.MissCount, vm.fptrs_pool.IdleCount.ToString(), vm.fptrs_pool.BusyCount);
+      //NOTE: idle alone is unknown for coroutines: the free lists are a Pool<Coroutine> per
+      //      concrete type and per thread (CoroutinePool.PoolHolder<T>), and CoroutinePool counts
+      //      across them without aggregating their contents. In use is every rent which hasn't
+      //      come back - a coroutine a binding made itself never went through New, and Del drops
+      //      it without counting either, so the two stay in step
+      DrawPool("coros", vm.coro_pool.HitCount, vm.coro_pool.MissCount, "-",
+        vm.coro_pool.NewCount - vm.coro_pool.DelCount);
+
+      GUILayout.Label("in use = handed out and not returned yet; it climbing while nothing runs is a leak.",
+        EditorStyles.miniLabel);
+      GUILayout.Label("reused/new count every rent since start - a low reuse % means the pool is too small.",
+        EditorStyles.miniLabel);
+      GUILayout.Label("a figure turns orange when it has risen on every sample for 3s - a climb, not the usual churn.",
+        EditorStyles.miniLabel);
 
       DrawExecStats(vm);
     }
 
-    static void DrawPool(string name, int hit, int miss, int idle, int busy)
+    //NOTE: where a ValueTypeEncoding.Pooled binding keeps its values. Not per VM and not per
+    //      type: the pools are per held type and per thread, and bhl sums them into the one
+    //      number - this is whatever ran on the editor's main thread, which is where the VM
+    //      ticks. Two VMs on one thread share the pools on purpose
+    static void DrawValHolderStats()
     {
-      GUILayout.Label($"{name}: {hit}(hit)/{miss}(miss)/{idle}(idle)/{busy}(busy)");
+      EditorGUILayout.Space();
+      GUILayout.Label("=== Value holders ===");
+      DrawPoolHeader();
+      int held = ValHolder.Outstanding;
+      bool leaking = Track("holders.busy", held, out float held_rate);
+      DrawRow("holders", Cell(held + Rate(held_rate), leaking), Cell("-"), Cell("-"), Cell("-"), Cell("-"));
+      GUILayout.Label("the total across every held type, on this thread; zero at rest, or something leaked.",
+        EditorStyles.miniLabel);
+    }
+
+    static readonly GUILayoutOption NameWidth = GUILayout.Width(58);
+    static readonly GUILayoutOption NumWidth = GUILayout.Width(86);
+
+    static void DrawPoolHeader()
+    {
+      using(new EditorGUILayout.HorizontalScope())
+      {
+        GUILayout.Label("", EditorStyles.miniLabel, NameWidth);
+        foreach(var h in new[] { "in use", "idle", "reused", "new", "reuse" })
+          GUILayout.Label(h, EditorStyles.miniLabel, NumWidth);
+        GUILayout.FlexibleSpace();
+      }
+    }
+
+    static void DrawPool(string name, int hit, int miss, string idle, int busy)
+    {
+      //NOTE: what's worth looking at isn't the number, it's whether it keeps climbing - "in use"
+      //      which never comes back down is a leak, and fresh allocations still arriving long
+      //      after warmup means the pool is too small for what the scripts do
+      bool leaking = Track(name + ".busy", busy, out float busy_rate);
+      bool churning = Track(name + ".new", miss, out float new_rate);
+
+      //NOTE: a rent is either a reuse or a fresh allocation, so the two add up to every rent
+      int rents = hit + miss;
+      DrawRow(name,
+        Cell(busy + Rate(busy_rate), leaking),
+        Cell(idle),
+        Cell(hit.ToString()),
+        Cell(miss + Rate(new_rate), churning),
+        Cell(rents == 0 ? "-" : (100 * hit / rents) + "%"));
+    }
+
+    static string Rate(float per_sec)
+    {
+      return per_sec > 0 ? $" +{per_sec:0}/s" : "";
+    }
+
+    struct CellData
+    {
+      public string text;
+      public bool alarm;
+    }
+
+    static CellData Cell(string text, bool alarm = false)
+    {
+      return new CellData { text = text, alarm = alarm };
+    }
+
+    static void DrawRow(string name, params CellData[] cells)
+    {
+      using(new EditorGUILayout.HorizontalScope())
+      {
+        GUILayout.Label(name, NameWidth);
+        var prev = GUI.color;
+        foreach(var c in cells)
+        {
+          GUI.color = c.alarm ? new Color(1f, 0.65f, 0f) : prev;
+          GUILayout.Label(c.text, NumWidth);
+        }
+        GUI.color = prev;
+        GUILayout.FlexibleSpace();
+      }
+    }
+
+    class Trend
+    {
+      public int last;
+      public int rising;
+      public float per_sec;
+      public double at;
+    }
+
+    static readonly Dictionary<string, Trend> _trends = new Dictionary<string, Trend>();
+
+    //NOTE: sampled on a clock rather than per repaint - a repaint happens whenever the mouse moves
+    //      over the window, which would make a "per second" out of nothing. True once the value has
+    //      come out higher at the end of RisingAlarm windows in a row: a climb, rather than the
+    //      normal sawtooth of renting and returning, and with no threshold to tune per game.
+    //      The window is seconds rather than fractions on purpose - sampling faster than the value
+    //      actually moves reads delta 0 half the time, and a slow leak would never be seen at all
+    const double SamplePeriod = 2.0;
+    const int RisingAlarm = 3;
+
+    static bool Track(string key, int value, out float per_sec)
+    {
+      if(!_trends.TryGetValue(key, out var tr))
+        _trends[key] = tr = new Trend { last = value, at = EditorApplication.timeSinceStartup };
+
+      double now = EditorApplication.timeSinceStartup;
+      double dt = now - tr.at;
+      if(dt >= SamplePeriod)
+      {
+        int delta = value - tr.last;
+        tr.per_sec = (float)(delta / dt);
+        tr.rising = delta > 0 ? tr.rising + 1 : 0;
+        tr.last = value;
+        tr.at = now;
+      }
+
+      per_sec = tr.per_sec;
+      return tr.rising >= RisingAlarm;
     }
 
     //NOTE: StackArray.Values is the pool's raw backing array - only [0, Count) are
@@ -145,11 +275,33 @@ namespace UnityBHL
           stats.Add(exec);
 
       EditorGUILayout.Space();
-      GUILayout.Label("=== Exec stats ===");
-      GUILayout.Label($"execs: {stats.Count}(total)");
-      GUILayout.Label($"stacks: {stats.AvgStack}(avg size)/{stats.MaxStack}(max size)");
-      GUILayout.Label($"frames: {stats.AvgFrames}(avg size)/{stats.MaxFrames}(max size)");
-      GUILayout.Label($"regions: {stats.AvgRegions}(avg size)/{stats.MaxRegions}(max size)");
+      GUILayout.Label("=== Exec states ===");
+      GUILayout.Label($"{stats.Count} of them: pooled fibers, running fibers and script executors.",
+        EditorStyles.miniLabel);
+
+      using(new EditorGUILayout.HorizontalScope())
+      {
+        GUILayout.Label("", EditorStyles.miniLabel, NameWidth);
+        foreach(var h in new[] { "avg", "max" })
+          GUILayout.Label(h, EditorStyles.miniLabel, NumWidth);
+        GUILayout.FlexibleSpace();
+      }
+      DrawExecRow("stack", stats.AvgStack, stats.MaxStack);
+      DrawExecRow("frames", stats.AvgFrames, stats.MaxFrames);
+      DrawExecRow("regions", stats.AvgRegions, stats.MaxRegions);
+
+      GUILayout.Label("slots reserved, not how deep anything is right now: these arrays only ever grow,",
+        EditorStyles.miniLabel);
+      GUILayout.Label("so max is the deepest a script has been since the exec state was made.",
+        EditorStyles.miniLabel);
+    }
+
+    //NOTE: only max is worth watching - it's a high water mark, so it climbing means scripts keep
+    //      going deeper than they ever have, and every exec state is reserving that much from now on
+    static void DrawExecRow(string name, int avg, int max)
+    {
+      bool growing = Track("exec." + name, max, out _);
+      DrawRow(name, Cell(avg.ToString()), Cell(max.ToString(), growing));
     }
 
     struct ExecStats

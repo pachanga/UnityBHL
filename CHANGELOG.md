@@ -5,6 +5,27 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.52.0] - 2026-12-07
+
+### Changed
+- BHL VM Stats reads as a table - `in use`, `idle`, `reused`, `new`, `reuse %` per pool, with what
+  the words mean spelled out underneath - instead of `1234(hit)/56(miss)/10(idle)/46(busy)` on one
+  line. A figure turns orange when it has come out higher at the end of three 2 s windows in a row:
+  a climb rather than the usual rent-and-return sawtooth, which is what a leak or an undersized pool
+  looks like, and it needs no threshold tuned per game
+- BHL VM Stats: the coroutine row has its reuse columns. `CoroutinePool` does report `HitCount` and
+  `MissCount`; only `idle` is genuinely unknown, the free lists being a `Pool<Coroutine>` per
+  concrete type and per thread which it counts across without aggregating
+- BHL VM Stats: the exec states are a table too, and say **slots reserved** rather than "size" -
+  they were always the backing arrays' capacity (`exec.stack.vals.Length`), never how deep anything
+  currently is. Only `max` is watched for a climb: it's a high water mark, so it rising means every
+  exec state reserves more from then on
+
+### Added
+- BHL VM Stats has a **Value holders** section: `ValHolder.Outstanding`, where a
+  `ValueTypeEncoding.Pooled` binding keeps its values. Its own section because the pools are per
+  held type and per thread rather than per VM, and bhl only exposes the total
+
 ## [0.51.0] - 2026-12-07
 
 ### Added
