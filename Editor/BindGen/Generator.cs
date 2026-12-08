@@ -242,7 +242,7 @@ internal class Generator
         pooled.Add(c.NativeType.Name);
       if(c.GeneratedCodec())
         codecs[c] = CheckAutoCodec(c);
-      if(c.IsInterface && (c.Parent != null || c.New || c.ValueType != ValueTypeEncoding.None || c.Pod || c.CustomRW || c.Fields.Count > 0 || c.MemberRefs.Count > 0 || c.Implements.Count > 0))
+      if(c.IsInterface && (c.Parent != null || c.New || c.ValueType != ValueTypeEncoding.None || c.Fields.Count > 0 || c.MemberRefs.Count > 0 || c.Implements.Count > 0))
         throw new GenException(c.Pos, $"interface '{c.Name}' has only methods and Inherits");
       if(!c.IsInterface && c.Inherits.Count > 0)
         throw new GenException(c.Pos, $"class '{c.Name}' implements interfaces by Implements, Inherits is an interface's");
@@ -463,10 +463,6 @@ internal class Generator
     public TypeRef Ret;
     //NOTE: a coroutine Func
     public bool IsCoro;
-    //NOTE: the self of a legacy Pod class - a raw box in Val.obj, written back after a call
-    public bool IsRawBox;
-    //NOTE: the self of a legacy Pod class - a raw box in Val.obj, written back after a call
-    //NOTE: the self of a Pooled class
 
     //NOTE: the type of a C# variable holding the value
     public string Native => Kind == Kind.Any ? "bhl.Val" : Cs;
@@ -961,7 +957,7 @@ internal class Generator
   {
     var cl = new Class {
       Decl = c,
-      Self = new TypeRef { Kind = c.InVal() ? Kind.CustomRW : c.Pooled() ? Kind.Pooled : Kind.Obj, Cs = c.NativeType.Text, Bhl = c.Name, IsRawBox = c.RawBox() },
+      Self = new TypeRef { Kind = c.InVal() ? Kind.CustomRW : c.Pooled() ? Kind.Pooled : Kind.Obj, Cs = c.NativeType.Text, Bhl = c.Name },
       Fields = c.Fields.Select(f => (f, Resolve(f.Type, false, is_field: true, bhl_type: f.BhlType))).ToList(),
       Methods = c.Methods.Select(ResolveFunc).ToList(),
     };
@@ -1263,14 +1259,10 @@ internal class Generator
       {
         sb.Append($"      static void get_{name}_{f.Name}(VM.ExecState exec, Val ctx, ref Val v, FieldSymbol fld)\n      {{\n");
         sb.Append("      #if !BHL_FRONT\n");
-        //NOTE: as metagen_bhl_bind: a Pod one is read in place
         if(c.Decl.InVal())
           sb.Append($"        {native} f = default; ctx.Decode(ref f);\n");
         else if(c.Decl.Pooled())
           sb.Append($"        ref var f = ref ValHolder<{native}>.Ref(ctx);\n");
-        //NOTE: the legacy Pod, read in place out of the box
-        else if(c.Decl.RawBox())
-          sb.Append($"        ref var f = ref System.Runtime.CompilerServices.Unsafe.Unbox<{native}>(ctx.obj);\n");
         else
           sb.Append($"        var f = ({native})ctx.obj;\n");
         sb.Append($"        {Native2Val(t, member, "v")}\n");
@@ -1299,8 +1291,6 @@ internal class Generator
         //NOTE: a Pooled one needs no write back: MutableRef wrote into the Val's own holder
         if(c.Decl.InVal())
           sb.Append("        ctx.Encode(f);\n");
-        else if(c.Decl.RawBox())
-          sb.Append("        ctx.obj = f; //copy on write\n");
         sb.Append("      #endif\n      }\n");
       }
       sb.Append($"      cl.Define(new FieldSymbol({OriginCode(f.Pos)}, \"{f.Name}\", {TypeRefCode(t)}, {(f.Get ? $"get_{name}_{f.Name}" : "null")}, {(f.Set ? $"set_{name}_{f.Name}" : "null")}));\n");
@@ -1480,10 +1470,6 @@ internal class Generator
   {
     if(self.Kind == Kind.CustomRW)
       return "dv_self.Encode(__self);";
-    //NOTE: the legacy Pod: __self is a copy out of the box, so the method's changes go back by
-    //      re-boxing it - as it always did
-    if(self.IsRawBox)
-      return "dv_self.obj = __self; //copy on write";
     return "dv_self._refc?.Release();";
   }
 

@@ -39,7 +39,7 @@ static class Script
   [BhlBind]
   public static bool TryThing(int input) => true;
 
-  //NOTE: a Boxed value as an argument and as a return
+  //NOTE: a Pooled value as an argument and as a return
   [BhlBind]
   public static Pod ShiftPod(Pod p, int by) => p;
 
@@ -104,7 +104,7 @@ struct Vec
 struct Pod
 {
   public int A { get; set; }
-  //NOTE: changes self - a Boxed one is called through a mutable ref, so it isn't lost
+  //NOTE: changes self - a Pooled one is called through a mutable ref, so it isn't lost
   public void Bump(int by) { A += by; }
 }
 

@@ -49,25 +49,21 @@ internal static class ValueTypeEncodings
     e == ValueTypeEncoding.Auto || e == ValueTypeEncoding.Inline || e == ValueTypeEncoding.Custom;
 }
 
-//NOTE: how a class's value is kept, from ValueType when it was written and from the legacy flags
-//      otherwise. The legacy ones are deliberately NOT value types to BHL: a project upgrading the
-//      package keeps the bindings it had, and opts in by migrating a declaration to ValueType
+//NOTE: how a class's value is kept, all of it from ValueType - a class without one is an ordinary
+//      object in Val.obj and nullable
 internal static class ClassDecls
 {
   //NOTE: in the Val's own numbers, by a generated or a hand written codec
-  public static bool InVal(this ClassDecl c) => c.ValueType.IsInVal() || c.CustomRW;
+  public static bool InVal(this ClassDecl c) => c.ValueType.IsInVal();
 
   //NOTE: its Encode/Decode are generated from the declaration's properties. Inline is Auto which
   //      isn't allowed to settle for a holder: the layout is checked the same way and what Auto
   //      takes as a reason to fall back is an error here
   public static bool GeneratedCodec(this ClassDecl c) =>
-    c.ValueType == ValueTypeEncoding.Auto || c.ValueType == ValueTypeEncoding.Inline || (c.CustomRW && c.AutoCodec);
+    c.ValueType == ValueTypeEncoding.Auto || c.ValueType == ValueTypeEncoding.Inline;
 
   //NOTE: beside the Val in a pooled ValHolder<T> - only ever asked for explicitly
   public static bool Pooled(this ClassDecl c) => c.ValueType == ValueTypeEncoding.Pooled;
-
-  //NOTE: the legacy Pod: a raw box in Val.obj, re-boxed on every write, nullable - as it always was
-  public static bool RawBox(this ClassDecl c) => c.ValueType == ValueTypeEncoding.None && c.Pod;
 
   //NOTE: a value type to BHL - never null, which only an explicit ValueType promises
   public static bool IsValueType(this ClassDecl c) => c.ValueType != ValueTypeEncoding.None;
@@ -206,17 +202,9 @@ internal class ClassDecl
   //NOTE: the C# namespace of the declaring interface, null if none; NameGiven: the BHL name is the attribute's
   public string Ns;
   public bool NameGiven;
-  //NOTE: from [BhlClass]'s ValueType, None unless it was written. Only an explicit one makes the
-  //      class a value type (is_value_type, default_init) - the legacy flags below keep behaving
-  //      exactly as they did, so a project upgrades the package without its bindings changing and
-  //      migrates a declaration when it's ready to
+  //NOTE: from [BhlClass]'s ValueType, None unless it was written. An explicit one is what makes the
+  //      class a value type to BHL (is_value_type, default_init) - never null
   public ValueTypeEncoding ValueType;
-  //NOTE: the legacy spellings. Pod is a value kept boxed in Val.obj, CustomRW one kept in the Val
-  //      itself by the project's Val.Encode/Decode, AutoCodec generates that codec. Neither makes
-  //      the class a value type to BHL - that is what ValueType is for
-  public bool Pod;
-  public bool CustomRW;
-  public bool AutoCodec;
   //NOTE: the BHL names of the interfaces a class implements (Implements) or an interface inherits (Inherits)
   public List<string> Implements = new List<string>();
   public List<string> Inherits = new List<string>();

@@ -208,13 +208,6 @@ internal class HandParser : ICsParser
         decl.New = named.Expr.Bool.Value;
       else if(named.NameEquals == "ValueType" && named.Expr.Ident != null)
         decl.ValueType = ValueTypeEncodings.Parse(named.Expr.Ident, named.Pos);
-      //NOTE: the legacy spellings, kept as they were - see UnityBHL.BhlClassAttribute
-      else if(named.NameEquals == "Pod" && named.Expr.Bool != null)
-        decl.Pod = named.Expr.Bool.Value;
-      else if(named.NameEquals == "CustomRW" && named.Expr.Bool != null)
-        decl.CustomRW = named.Expr.Bool.Value;
-      else if(named.NameEquals == "AutoCodec" && named.Expr.Bool != null)
-        decl.AutoCodec = named.Expr.Bool.Value;
       else if((named.NameEquals == "Implements" || named.NameEquals == "Inherits") && named.Expr.Items != null && named.Expr.Items.All(e => e.Str != null))
         (named.NameEquals == "Implements" ? decl.Implements : decl.Inherits).AddRange(named.Expr.Items.Select(e => e.Str));
       else

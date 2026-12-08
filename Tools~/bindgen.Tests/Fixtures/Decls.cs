@@ -60,9 +60,9 @@ interface VecDecl
   float Y { get; set; }
 }
 
-//NOTE: boxed in Val.obj, in the legacy form on purpose - 'Pod = true' still has to read as
-//      ValEncoding.Boxed, so a declarations file migrates when it's touched
-[BhlClass(typeof(Fixtures.Src.Pod), New = true, Pod = true)]
+//NOTE: kept beside the Val in a pooled holder - the one encoding whose value isn't in the Val's
+//      own numbers, and the only one whose methods change it through a ref rather than a copy
+[BhlClass(typeof(Fixtures.Src.Pod), New = true, ValueType = ValueTypeEncoding.Pooled)]
 interface Pod
 {
   int A { get; set; }
