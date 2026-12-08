@@ -344,6 +344,32 @@ interface Dial
     Assert.That(e.Message, Does.Contain("bool, numbers and enums"), e.Message);
   }
 
+  //NOTE: the Types_X helper is what hand written C# calls to make a Val of a native value and read
+  //      one back. A Pooled value lives in a holder inside Val.obj, so a helper reaching for
+  //      Val.NewObj/(T)v.obj builds a Val the generated accessors can't read - they go through the
+  //      holder and throw InvalidCastException. Same for native_object_getter, which would otherwise
+  //      hand out the holder instead of the value
+  [Test]
+  public void APooledTypesHelperGoesThroughItsHolder()
+  {
+    var src = @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlClass(typeof(T.Src.Dial), New = true, ValueType = ValueTypeEncoding.Pooled)]
+interface Dial
+{
+  T.Src.Dial self { get; set; }
+}
+}
+";
+    var gen = Generate(src, DialSrc);
+    Assert.That(gen, Does.Contain("ToVal(T.Src.Dial v) => ValHolder<T.Src.Dial>.NewVal(Value, v)"), gen);
+    Assert.That(gen, Does.Contain("FromVal(Val v) => ValHolder<T.Src.Dial>.Ref(v)"));
+    Assert.That(gen, Does.Contain("native_object_getter: (v) => ValHolder<T.Src.Dial>.Ref(v)"));
+    Assert.That(gen, Does.Not.Contain("ToVal(T.Src.Dial o) => Val.NewObj"), "the plain object form");
+  }
+
   //NOTE: a call is a value computed from the storage, it isn't somewhere a Val can be decoded back into
   [Test]
   public void AMarkedCallIsAnError()
