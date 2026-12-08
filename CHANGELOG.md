@@ -5,6 +5,20 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.58.0] - 2026-12-08
+
+### Added
+- BHL Profiler: a **Totals** mode, bhl `3.0.0-beta43`'s `ProfilerTotals` - how much of the time is
+  the VM itself against the native calls and coroutines it runs, and nothing per function. It keeps
+  one timestamp per event and no table, so it distorts far less than the per function mode, and it
+  reports its own measuring cost so the VM's real share can be read as a range. It answers the
+  question worth asking first, which the per function table only answers by adding its rows up
+
+### Changed
+- the profiler modes are ordered by what they cost to run - Off, Totals, Per function, Unity
+  Profiler - and "Collect stats" is now "Per function", which says which of the two tables it is.
+  Switching modes resets the baseline the dump is measured over, as attaching always did
+
 ## [0.57.0] - 2026-12-08
 
 ### Fixed
