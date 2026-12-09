@@ -76,6 +76,9 @@ internal class Generator
   //NOTE: the max of functions and classes in one output file, as metagen_bhl_bind slices its output:
   //      IL2CPP has troubles with too large files and methods
   const int SliceSize = 20;
+  //NOTE: holds the ToVal/FromVal extensions. One per config, so two configs in one assembly don't
+  //      collide - they generate into namespaces of their own
+  const string ValConvClass = "BhlValConv";
   //NOTE: its name and the '//dep:' lines of its header are read outside the generator too: BindGenDeps and
   //      bindgen_last_output() of bin~/bindgen.inc.php
   public const string MainFile = "register.cs";
@@ -598,8 +601,9 @@ internal class Generator
       }
     }
     sb.Append($"  public static void Encode(ref this Val dv, {cs} v)\n  {{\n    dv.type = Types_{Id(c.Name)}.Value;\n{enc}  }}\n\n");
-    sb.Append($"  public static void Decode(this Val dv, ref {cs} v)\n  {{\n{dec}  }}\n\n");
-    sb.Append($"  public static Val ToVal(this {cs} v)\n  {{\n    var dv = new Val();\n    dv.Encode(v);\n    return dv;\n  }}\n");
+    //NOTE: no ToVal here - every bound type gets one, and its FromVal, from BhlValConv. Encode and
+    //      Decode stay: they are what the generated accessors and this type's own ToVal are built on
+    sb.Append($"  public static void Decode(this Val dv, ref {cs} v)\n  {{\n{dec}  }}\n");
   }
 
   Names CollectNames(Config conf)
@@ -1085,6 +1089,22 @@ internal class Generator
         }
         sb.Append("}\n");
       }
+
+      //NOTE: the same two conversions as extensions, so they're found from the value rather than
+      //      from a type name nobody remembers: spawn.ToVal(), v.FromVal(out M3SourceSpawn spawn).
+      //      That matters because the wrong way - Val.NewObj(value, Types_X.Value) - stays valid C#
+      //      and only fails once an accessor reads the Val, far from whoever built it.
+      //      FromVal takes an out rather than returning: a Val says nothing about which type to read
+      //      it as, so the overload is picked by the variable's type, at compile time
+      sb.Append($"static public class {ValConvClass}\n{{\n");
+      foreach(var c in classes)
+      {
+        var cs = c.Decl.NativeType.Text;
+        var id = Id(c.Decl.Name);
+        sb.Append($"  static public Val ToVal(this {cs} v) => Types_{id}.ToVal(v);\n");
+        sb.Append($"  static public void FromVal(this Val v, out {cs} o) => o = Types_{id}.FromVal(v);\n");
+      }
+      sb.Append("}\n");
       sb.Append("#endif\n\n");
     }
     var auto_codecs = classes.Where(c => c.Decl.GeneratedCodec()).ToList();

@@ -5,6 +5,25 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.60.0] - 2026-12-09
+
+### Added
+- `ToVal()` and `FromVal(out T)` as extensions on every bound type, in a generated `BhlValConv`:
+  `spawn.ToVal()`, `v.FromVal(out M3SourceSpawn spawn)`. They are found from the value rather than
+  from a type name nobody remembers - which matters because the wrong way,
+  `Val.NewObj(value, Types_X.Value)`, stays valid C# and only fails once an accessor reads the Val,
+  far from whoever built it. `FromVal` takes an `out` rather than returning: a `Val` says nothing
+  about which type to read it as, so the overload is picked by the variable's type, at compile time
+
+### Changed
+- `ToVal(this T)` used to be generated only for the types with a generated codec, so the encodings
+  which most needed it - `Pooled` above all - were the ones without. `BhlValConv` has it for every
+  bound type now, and the codec keeps only `Encode`/`Decode`, which it and the accessors are built
+  on. Existing `value.ToVal()` call sites resolve to the new one unchanged
+- `Types_X.ToVal`/`FromVal` stay as the single implementation the extensions call, and as the
+  unambiguous spelling: a file importing two binding namespaces which bind the same native type
+  has to qualify
+
 ## [0.59.0] - 2026-12-09
 
 ### Removed
