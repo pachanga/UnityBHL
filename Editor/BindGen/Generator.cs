@@ -201,6 +201,7 @@ internal class Generator
       if(seen.TryGetValue(bhl_name, out var other))
         throw new GenException(b.Pos, $"'{bhl_name}' is bound twice, also at {other}");
       seen.Add(bhl_name, b.Pos);
+      CheckOneOwner(b.Type, b.Name, b.Pos, "[BhlBind]");
       if(!decls.Methods.TryGetValue((b.Type, b.Name), out var found) || !found[0].IsStatic)
         throw new GenException(b.Pos, $"static method '{b.Type}.{b.Name}' is not found in the sources");
       if(found.Count > 1)
@@ -357,11 +358,28 @@ internal class Generator
   }
 
   //NOTE: a member of the native type itself, or a static <Type>.<Class>_<Method>(self, ..) of another one
+  //NOTE: the member dictionaries are keyed by the short name of the owning type, so looking one up
+  //      when the sources have that name in more than one namespace would take whichever was
+  //      parsed last - silently, and wrongly. Binding such a type is fine as long as nothing is
+  //      looked up by name: drm binds two RewardWindows and a Chapter that way, declaring their
+  //      members in the interface instead, which is also the way out of this
+  void CheckOneOwner(string type, string member, SrcPos pos, string what)
+  {
+    if(!decls.MemberNamespaces.TryGetValue((type, member), out var ns) || ns.Count < 2)
+      return;
+    throw new GenException(pos,
+      $"{what}: the sources have '{type}.{member}' in {ns.Count} namespaces - " +
+      string.Join(", ", ns.OrderBy(n => n, System.StringComparer.Ordinal).Select(n => n.Length == 0 ? "<global>" : n)) +
+      " - and a member is looked up by the short name of its type, so one would take the other's " +
+      "place; declare the member in the interface instead of naming it here");
+  }
+
   void AddMember(ClassDecl c, MemberRef r)
   {
     var native = c.NativeType.Name;
     if(r.Type == null || r.Type == native)
     {
+      CheckOneOwner(native, r.Name, r.Pos, $"class '{c.Name}'");
       if(decls.Fields.TryGetValue((native, r.Name), out var field))
       {
         c.Fields.Add(field);
@@ -380,6 +398,7 @@ internal class Generator
     var prefix = Id(c.Name) + "_";
     if(!r.Name.StartsWith(prefix))
       throw new GenException(r.Pos, $"'{r.Type}.{r.Name}' is expected to be named {prefix}<Method>");
+    CheckOneOwner(r.Type, r.Name, r.Pos, $"class '{c.Name}'");
     if(!decls.Methods.TryGetValue((r.Type, r.Name), out var self_arg) || !self_arg[0].IsStatic)
       throw new GenException(r.Pos, $"static method '{r.Type}.{r.Name}' is not found in the sources");
     if(self_arg.Count > 1)
@@ -553,6 +572,7 @@ internal class Generator
         throw new GenException(f.Pos, $"class '{c.Name}': the [BhlStored] '{f.Name}' is read as '{f.Native}', a call rather than the storage the Val is decoded back into");
       if(!(f.Type.Keyword != null ? codec_keywords.Contains(f.Type.Keyword) : f.Type.GenericArgs == null && decls.Enums.Contains(f.Type.Name)))
         throw new GenException(f.Pos, $"class '{c.Name}': AutoCodec keeps bool, numbers and enums, '{f.Name}' is '{f.Type.Text}'");
+      CheckOneOwner(c.NativeType.Name, NativeOf(f), f.Pos, $"class '{c.Name}'");
       if(decls.Fields.TryGetValue((c.NativeType.Name, NativeOf(f)), out var native) && !native.Set)
         throw new GenException(f.Pos, $"class '{c.Name}': '{c.NativeType.Name}.{NativeOf(f)}' is read only, AutoCodec can't decode it");
     }
@@ -607,6 +627,16 @@ internal class Generator
 
     var hits = named.Count == 1 ? named
       : named.Where(s => s.FullName == written || s.FullName.EndsWith("." + written) || written.EndsWith("." + s.FullName)).ToList();
+
+    //NOTE: a typeof written as a plain name carries no namespace, so the file's usings are what a
+    //      C# compiler would resolve it by - and so is this, rather than making the author spell
+    //      out a name their own file already imports
+    if(hits.Count > 1 && !written.Contains("."))
+    {
+      var imported = hits.Where(h => h.Ns != null && e.Usings != null && e.Usings.Contains(h.Ns)).ToList();
+      if(imported.Count > 0)
+        hits = imported;
+    }
 
     if(hits.Count == 0)
       throw new GenException(e.Pos,

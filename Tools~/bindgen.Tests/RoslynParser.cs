@@ -371,6 +371,8 @@ internal class RoslynParser : ICsParser
         if(member is MethodDeclarationSyntax m)
         {
           var key = (type, m.Identifier.Text);
+          if(!HasAttr(c.AttributeLists, "BhlBind"))
+            decls.NoteMember(type, m.Identifier.Text, Ns(c));
           if(!decls.Methods.TryGetValue(key, out var list))
             decls.Methods[key] = list = new List<MethodDecl>();
           list.Add(Method(m, target, usings));
@@ -391,6 +393,7 @@ internal class RoslynParser : ICsParser
         {
           foreach(var v in f.Declaration.Variables)
           {
+            decls.NoteMember(type, v.Identifier.Text, Ns(c));
             decls.Fields[(type, v.Identifier.Text)] = new FieldDecl {
               Name = v.Identifier.Text,
               Type = Type(f.Declaration.Type),
@@ -406,6 +409,7 @@ internal class RoslynParser : ICsParser
         {
           var accessors = p.AccessorList?.Accessors;
           bool Has(SyntaxKind kind) => accessors?.Any(a => a.IsKind(kind) && !a.Modifiers.Any(SyntaxKind.PrivateKeyword) && !a.Modifiers.Any(SyntaxKind.ProtectedKeyword)) ?? false;
+          decls.NoteMember(type, p.Identifier.Text, Ns(c));
           decls.Fields[(type, p.Identifier.Text)] = new FieldDecl {
             Name = p.Identifier.Text,
             Type = Type(p.Type),

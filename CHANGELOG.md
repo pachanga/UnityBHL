@@ -5,6 +5,18 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.63.0] - 2026-12-09
+
+### Added
+- `[BhlEnum]` resolves a plain `typeof` by the declaration file's `using` directives when the short
+  name is ambiguous - the same thing the C# compiler does with that very `typeof`, rather than
+  making the author spell out a namespace their own file already imports
+- a member named in an attribute - `nameof(T.Member)`, a `[BhlBind]` method, a `[BhlNative]` field -
+  is refused when the sources have that member on two types of the same short name. Members are
+  looked up by the short name of their type, so one would quietly take the other's place.
+  Only the member which really is on both is refused: two same-named types whose members differ are
+  fine and common - a game and its m3 package each have a `Script`, and those keep working
+
 ## [0.62.0] - 2026-12-09
 
 ### Changed

@@ -490,6 +490,35 @@ interface Enums {}
     Assert.That(e.Message, Does.Contain("isn't an enum of the sources"), e.Message);
   }
 
+
+  //NOTE: a member named in the attribute is looked up by its type's short name, so two types of
+  //      that name both having it would mean one quietly taking the other's place. Two such types
+  //      with different members are fine, and common - a game and its m3 package both have a
+  //      'Script' - so only the member which really is in both is refused
+  [Test]
+  public void AMemberOnTwoTypesOfOneNameIsRefused()
+  {
+    var src = @"
+namespace T.A { class Thing { public int Shared; public int OnlyA; } }
+namespace T.B { class Thing { public int Shared; public int OnlyB; } }
+";
+    string Decl(string member) => @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlClass(typeof(T.A.Thing), nameof(T.A.Thing." + member + @"))]
+interface Thing {}
+}
+";
+    var e = Assert.Throws<GenException>(() => Generate(Decl("Shared"), src));
+    Assert.That(e.Message, Does.Contain("Thing.Shared"), e.Message);
+    Assert.That(e.Message, Does.Contain("T.A"), e.Message);
+    Assert.That(e.Message, Does.Contain("T.B"), e.Message);
+
+    //NOTE: on one of them only, so nothing can be taken for anything else
+    Assert.DoesNotThrow(() => Generate(Decl("OnlyA"), src), "a member only one of them has");
+  }
+
   //NOTE: two enums of the same short name is ordinary in a Unity project - drm's sources have 151
   //      such names. Picking one would mean the wrong numbers in the output, so it says so, and a
   //      typeof with enough namespace on it settles which was meant
@@ -517,6 +546,13 @@ interface Enums {}
     var gen = Generate(qualified, src);
     Assert.That(gen, Does.Contain("CheckEnumValue(en, \"State\", \"Idle\", 7)"), "the one the typeof names");
     Assert.That(gen, Does.Not.Contain("\"Idle\", 1"), "not the other one");
+
+    //NOTE: a plain name carries no namespace, so the file's usings settle it - as they would for
+    //      the C# compiler reading the very same typeof
+    var imported = ambiguous.Replace("using UnityBHL;", "using UnityBHL;\nusing T.Two;");
+    var by_using = Generate(imported, src);
+    Assert.That(by_using, Does.Contain("CheckEnumValue(en, \"State\", \"Idle\", 7)"), "the one the using imports");
+    Assert.That(by_using, Does.Not.Contain("\"Idle\", 1"));
   }
 
   //NOTE: the values are what the generated registration carries, so a parser working them out

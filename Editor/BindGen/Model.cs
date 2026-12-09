@@ -397,6 +397,21 @@ internal class CsDecls
   //      namespaces is ordinary in a Unity project (Axis, State, Condition), so they are kept apart
   //      rather than one quietly winning
   public List<EnumSource> EnumSources = new List<EnumSource>();
+  //NOTE: the namespaces each member was found in, by the same key the dictionaries below use. Two
+  //      types of one short name is ordinary in a Unity project - and harmless while their members
+  //      have different names, as the two 'Script' classes of a game and its m3 package do. What
+  //      isn't harmless is the same member on both: the key is the short name, so one would quietly
+  //      take the other's place. Those are the ones refused
+  public Dictionary<(string type, string name), HashSet<string>> MemberNamespaces =
+    new Dictionary<(string, string), HashSet<string>>();
+
+  public void NoteMember(string type, string name, string ns)
+  {
+    if(!MemberNamespaces.TryGetValue((type, name), out var seen))
+      MemberNamespaces[(type, name)] = seen = new HashSet<string>();
+    seen.Add(ns ?? "");
+  }
+
   //NOTE: the non-private methods of the bound types, by the type's short name and method name
   public Dictionary<(string type, string name), List<MethodDecl>> Methods = new Dictionary<(string, string), List<MethodDecl>>();
   //NOTE: the non-private fields and properties of the bound types, by the type's short name and name

@@ -121,6 +121,8 @@ internal class HandParser : ICsParser
         if(member.Kind == MemberKind.Method)
         {
           var key = (c.Name, member.Name);
+          if(!HasAttr(c.Attrs, "BhlBind"))
+            decls.NoteMember(c.Name, member.Name, c.Ns);
           if(!decls.Methods.TryGetValue(key, out var list))
             decls.Methods[key] = list = new List<MethodDecl>();
           list.Add(Method(member, c.FullName, tree.Usings));
@@ -140,6 +142,7 @@ internal class HandParser : ICsParser
         {
           foreach(var v in member.Vars)
           {
+            decls.NoteMember(c.Name, v.name, c.Ns);
             decls.Fields[(c.Name, v.name)] = new FieldDecl {
               Name = v.name,
               Type = member.Type,
@@ -154,6 +157,7 @@ internal class HandParser : ICsParser
         else if(member.Kind == MemberKind.Property && !member.Mods.Contains("static"))
         {
           bool Has(string kind) => member.Accessors?.Any(a => a.kind == kind && !a.mods.Contains("private") && !a.mods.Contains("protected")) ?? false;
+          decls.NoteMember(c.Name, member.Name, c.Ns);
           decls.Fields[(c.Name, member.Name)] = new FieldDecl {
             Name = member.Name,
             Type = member.Type,
