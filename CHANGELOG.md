@@ -5,6 +5,32 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.61.0] - 2026-12-09
+
+### Added
+- `[BhlEnum(typeof(T))]` binds a native enum as a BHL one, named after it or after the name given.
+  It goes on any declarations type as a carrier, as many times as needed - the carrier's own name
+  means nothing:
+
+  ```csharp
+  [BhlEnum(typeof(EnumHapticFeedback))]
+  [BhlEnum("Platform", typeof(EnumPlatform))]
+  interface Enums {}
+  ```
+
+  The values are read from the enum in the sources, named and numbered as C# has them - implicit
+  increment, explicit values, hex and the bit operators - so there is no second list to keep in
+  step. Both parsers hand the members to one resolver rather than working the numbers out
+  separately, which is the only way they could come to disagree.
+
+  They are written out as numbers rather than as `EnumX.Member`, because bhl's `.cs` reader parses
+  the registration with `BHL_FRONT` defined without compiling it and couldn't resolve a member.
+  The generated `CheckEnumValue` checks each name and number against the native enum at startup,
+  outside a release build, which is what catches a value this worked out wrongly
+
+  Until now bindgen knew enums only well enough to marshal them as arguments; registering one was
+  the single thing `metagen_bhl_bind` could do and it could not
+
 ## [0.60.0] - 2026-12-09
 
 ### Added

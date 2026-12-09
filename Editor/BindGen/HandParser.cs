@@ -41,6 +41,26 @@ internal class HandParser : ICsParser
         decls.Coroutines.Add(CoroutineClass(c, attr, tree.Usings));
     }
 
+    //NOTE: a carrier type can hold any number of them, its own name means nothing
+    foreach(var attr in tree.Types.SelectMany(t => t.Attrs))
+    {
+      if(!IsAttr(attr, "BhlEnum"))
+        continue;
+      var eargs = attr.Args;
+      int eidx = eargs != null && eargs.Count > 0 && eargs[0].Expr.TypeOf != null ? 0 : 1;
+      if(eargs == null || eargs.Count <= eidx || eargs[eidx].Expr.TypeOf == null)
+        throw new GenException(attr.Pos, "expected [BhlEnum(typeof(T))] or [BhlEnum(\"Name\", typeof(T))]");
+      var etype = eargs[eidx].Expr.TypeOf;
+      if(etype.Name == null)
+        throw new GenException(etype.Pos, $"expected a name, got '{etype.Text}'");
+      decls.EnumDecls.Add(new EnumDecl {
+        Name = eidx == 0 ? etype.Name : StringArg(attr, 0),
+        NativeType = etype,
+        Usings = tree.Usings,
+        Pos = attr.Pos,
+      });
+    }
+
     //NOTE: the declarations form is on a type, [BhlBind] on a method is read from the sources
     foreach(var (attr, decl_ns) in tree.Types.SelectMany(t => t.Attrs.Select(a => (a, t.Ns))))
     {
@@ -77,6 +97,8 @@ internal class HandParser : ICsParser
     var tree = new Parser(file, src, defines).Parse();
 
     decls.Enums.UnionWith(tree.Enums);
+    foreach(var kv in tree.EnumValues)
+      decls.EnumValues[kv.Key] = kv.Value;
 
     foreach(var c in tree.Types)
     {
@@ -412,6 +434,7 @@ internal class HandParser : ICsParser
     //NOTE: all the type declarations, nested ones included, in the order of the source
     public List<TypeNode> Types = new List<TypeNode>();
     public List<string> Enums = new List<string>();
+    public Dictionary<string, List<EnumValue>> EnumValues = new Dictionary<string, List<EnumValue>>();
     //NOTE: all the attributes outside of bodies, in the order of the source
     public List<Attr> Attrs = new List<Attr>();
   }
@@ -1009,9 +1032,42 @@ internal class HandParser : ICsParser
       if(Is("enum"))
       {
         ++p;
-        tree.Enums.Add(Id());
-        SkipTo("{");
-        SkipBalanced();
+        var ename = Id();
+        tree.Enums.Add(ename);
+        //NOTE: the base type, ': byte' and the like
+        while(!Is("{") && !AtEnd)
+          ++p;
+        var epos = Pos(Cur);
+        Expect("{");
+        var members = new List<(string, string)>();
+        while(!Is("}") && !AtEnd)
+        {
+          //NOTE: an attribute on a member, [Obsolete] and the like
+          while(Is("["))
+            SkipBalanced();
+          if(Is("}"))
+            break;
+          var mname = Id();
+          string expr = null;
+          if(Is("="))
+          {
+            ++p;
+            int from = p;
+            while(!AtEnd && !Is(",") && !Is("}"))
+            {
+              if(IsOpen(Cur))
+                SkipBalanced();
+              else
+                ++p;
+            }
+            expr = from < p ? Text(from, p) : null;
+          }
+          members.Add((mname, expr));
+          if(Is(","))
+            ++p;
+        }
+        Expect("}");
+        tree.EnumValues[ename] = EnumValues.Resolve(members, ename, epos);
         return;
       }
       //NOTE: outside of a type it's a top level statement

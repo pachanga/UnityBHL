@@ -51,6 +51,21 @@ internal class RoslynParser : ICsParser
         decls.Coroutines.Add(CoroutineClass(c, attr, Usings(root)));
     }
 
+    //NOTE: a carrier type can hold any number of them, its own name means nothing
+    foreach(var attr in root.DescendantNodes().OfType<AttributeSyntax>().Where(a => IsAttr(a, "BhlEnum")))
+    {
+      var eargs = attr.ArgumentList?.Arguments;
+      int eidx = eargs != null && eargs.Value.Count > 0 && eargs.Value[0].Expression is TypeOfExpressionSyntax ? 0 : 1;
+      if(eargs == null || eargs.Value.Count <= eidx || !(eargs.Value[eidx].Expression is TypeOfExpressionSyntax etype))
+        throw new GenException(Pos(attr), "expected [BhlEnum(typeof(T))] or [BhlEnum(\"Name\", typeof(T))]");
+      decls.EnumDecls.Add(new EnumDecl {
+        Name = eidx == 0 ? LastName(etype.Type) : StringArg(attr, 0),
+        NativeType = Type(etype.Type),
+        Usings = Usings(root),
+        Pos = Pos(attr),
+      });
+    }
+
     //NOTE: the declarations form is on a type, [BhlBind] on a method is read from the sources
     foreach(var attr in root.DescendantNodes().OfType<AttributeSyntax>().Where(a => a.Parent?.Parent is BaseTypeDeclarationSyntax))
     {
@@ -316,7 +331,15 @@ internal class RoslynParser : ICsParser
     var root = Parse(file, src);
 
     foreach(var e in root.DescendantNodes().OfType<EnumDeclarationSyntax>())
+    {
       decls.Enums.Add(e.Identifier.Text);
+      //NOTE: the member and the text it's assigned, then the same Resolve the hand parser calls -
+      //      working the numbers out twice is how the two would come to disagree
+      var members = e.Members
+        .Select(m => (m.Identifier.Text, m.EqualsValue?.Value.ToString()))
+        .ToList();
+      decls.EnumValues[e.Identifier.Text] = EnumValues.Resolve(members, e.Identifier.Text, Pos(e));
+    }
 
     List<string> usings = null;
     foreach(var c in root.DescendantNodes().OfType<TypeDeclarationSyntax>())

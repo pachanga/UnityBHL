@@ -43,7 +43,7 @@ internal class Generator
   List<(string file, string src)> sources;
   readonly Dictionary<string, bool> declared = new Dictionary<string, bool>();
 
-  static readonly System.Text.RegularExpressions.Regex decl_attrs = new System.Text.RegularExpressions.Regex(@"BhlClass|BhlInterface|BhlCoroutine|BhlBind\s*\(\s*typeof");
+  static readonly System.Text.RegularExpressions.Regex decl_attrs = new System.Text.RegularExpressions.Regex(@"BhlClass|BhlInterface|BhlEnum|BhlCoroutine|BhlBind\s*\(\s*typeof");
 
   static bool IsDeclFile(string src) => decl_attrs.IsMatch(src);
 
@@ -570,6 +570,47 @@ internal class Generator
     return f.Native ?? f.Name;
   }
 
+  //NOTE: the values are written out as numbers rather than as the C# members, because the whole
+  //      registration is read by bhl's .cs bindings reader with BHL_FRONT defined - it doesn't
+  //      compile the file, so it can't resolve EnumX.Member. CheckEnumValue is what keeps the
+  //      numbers honest, outside a release build
+  void EmitEnum(StringBuilder sb, EnumDecl e)
+  {
+    var native = FullName(e.NativeType);
+    if(!decls.EnumValues.TryGetValue(e.NativeType.Name, out var values))
+      throw new GenException(e.Pos, $"enum '{e.Name}': '{e.NativeType.Text}' isn't an enum of the sources");
+    if(values.Count == 0)
+      throw new GenException(e.Pos, $"enum '{e.Name}': '{e.NativeType.Text}' has no values");
+
+    sb.Append("  {\n");
+    sb.Append($"    var en = new EnumSymbolNative({OriginCode(e.Pos)}, \"{e.Name}\"\n");
+    sb.Append("    #if !BHL_FRONT\n");
+    sb.Append($"    , typeof({native})\n");
+    sb.Append("    #else\n");
+    sb.Append("    , null\n");
+    sb.Append("    #endif\n");
+    sb.Append("    );\n");
+    sb.Append($"    {NsScope("types.ns", e.Name)}.Define(en);\n");
+    foreach(var v in values)
+      sb.Append($"    CheckEnumValue(en, \"{e.Name}\", \"{v.Name}\", {v.Value});\n");
+    sb.Append("  }\n\n");
+  }
+
+  //NOTE: emitted once per file which registers an enum. The check is what catches the generated
+  //      numbers and the C# enum drifting apart - by name, so another member of the same value is
+  //      fine - and a release build doesn't pay for it on every start
+  const string EnumHelper =
+    "static void CheckEnumValue(EnumSymbolNative en, string enum_name, string val_name, int val)\n" +
+    "{\n" +
+    "#if !BHL_FRONT && !BHL_BIND_SKIP_ENUM_NAME_CHECK && (!UNITY_5_3_OR_NEWER || UNITY_EDITOR || DEVELOPMENT_BUILD)\n" +
+    "  var native = en.GetNativeType();\n" +
+    "  if(!System.Enum.IsDefined(native, val_name) ||\n" +
+    "     unchecked((int)System.Convert.ToInt64(System.Enum.Parse(native, val_name))) != val)\n" +
+    "    throw new System.Exception($\"Enum '{enum_name}' doesn't have '{val_name}' at {val}\");\n" +
+    "#endif\n" +
+    "  en.Define(new EnumItemSymbol(new Origin(), val_name, val));\n" +
+    "}\n\n";
+
   //NOTE: as a project's hand written codec of a CustomRW type: Encode sets the type, ToVal makes a Val of it
   void EmitCodec(StringBuilder sb, ClassDecl c)
   {
@@ -988,6 +1029,7 @@ internal class Generator
   {
     var resolved = funcs.Where(f => owners[f.decl_file] == cur).Select(f => (f: ResolveFunc(f.m), f.decl_file)).ToList();
     var classes = decls.Classes.Where(c => owners[c.Pos.File] == cur).Select(ResolveClass).ToList();
+    var enums = decls.EnumDecls.Where(e => owners[e.Pos.File] == cur).ToList();
     funcs_count = resolved.Count;
     classes_count = classes.Count;
     var all_funcs = resolved.Select(r => r.f).Concat(classes.SelectMany(c => c.Methods)).ToList();
@@ -1030,11 +1072,17 @@ internal class Generator
     //NOTE: as BHL_AutoBindings of metagen_bhl_bind: all RegisterBegin(..) go before all RegisterEnd(..),
     //      which set up the classes once all the types are defined
     sb.Append("public static void RegisterBegin(Types types)\n{\n");
+    //NOTE: before the classes, a field or an argument of one may be an enum
+    foreach(var e in enums)
+      EmitEnum(sb, e);
     foreach(var kv in proxies)
       EmitProxy(sb, kv.Key, kv.Value);
     foreach(var slice in slices)
       sb.Append($"  Register_{slice.Name}(types);\n");
     sb.Append("}\n\n");
+
+    if(enums.Count > 0)
+      sb.Append(EnumHelper);
 
     sb.Append("public static void RegisterEnd(Types types)\n{\n");
     foreach(var c in classes)

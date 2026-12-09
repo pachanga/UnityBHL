@@ -435,6 +435,104 @@ interface Thing
     Assert.That(decls.Classes[0].GeneratedCodec(), Is.EqualTo(expected), attr_args);
   }
 
+
+  //NOTE: end to end: a [BhlEnum] carrier plus the enum in the sources becomes a registration whose
+  //      numbers come from the C# itself, so there is no second list to keep in step
+  [Test]
+  public void AnEnumIsRegisteredWithTheValuesTheSourcesGive()
+  {
+    var decls = @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlEnum(typeof(T.Src.Kind))]
+[BhlEnum(""Feel"", typeof(T.Src.Haptic))]
+interface Enums {}
+}
+";
+    var src = @"
+namespace T.Src
+{
+enum Kind { None, First = 3, Second }
+enum Haptic : byte { Soft = 1 << 0, Hard = 1 << 2 }
+}
+";
+    var gen = Generate(decls, src);
+    Assert.That(gen, Does.Contain("new EnumSymbolNative"), gen);
+    //NOTE: named after the native enum, or after the name the attribute gives
+    Assert.That(gen, Does.Contain("\"Kind\""));
+    Assert.That(gen, Does.Contain("\"Feel\""));
+    Assert.That(gen, Does.Not.Contain("\"Haptic\""), "the given name replaces the native one");
+    //NOTE: implicit, explicit and shifted values alike, as numbers the front end reader can take
+    Assert.That(gen, Does.Contain("CheckEnumValue(en, \"Kind\", \"None\", 0)"));
+    Assert.That(gen, Does.Contain("CheckEnumValue(en, \"Kind\", \"First\", 3)"));
+    Assert.That(gen, Does.Contain("CheckEnumValue(en, \"Kind\", \"Second\", 4)"));
+    Assert.That(gen, Does.Contain("CheckEnumValue(en, \"Feel\", \"Soft\", 1)"));
+    Assert.That(gen, Does.Contain("CheckEnumValue(en, \"Feel\", \"Hard\", 4)"));
+    //NOTE: typeof only where the native code is, the front end doesn't have it
+    Assert.That(gen, Does.Contain("typeof(T.Src.Kind)"));
+  }
+
+  //NOTE: naming a type which isn't an enum of the sources is a mistake worth saying out loud -
+  //      the alternative is a registration with no values at all
+  [Test]
+  public void BindingSomethingWhichIsNotAnEnumIsAnError()
+  {
+    var decls = @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlEnum(typeof(T.Src.Dial))]
+interface Enums {}
+}
+";
+    var e = Assert.Throws<GenException>(() => Generate(decls, DialSrc));
+    Assert.That(e.Message, Does.Contain("isn't an enum of the sources"), e.Message);
+  }
+
+  //NOTE: the values are what the generated registration carries, so a parser working them out
+  //      differently is a binding which disagrees with the C# enum. Both read them here, and the
+  //      shapes C# allows - no value, explicit, hex, a shift, a member before this one - are all in
+  [Test]
+  public void BothParsersReadEnumValues()
+  {
+    var src = @"
+namespace Fx
+{
+enum Plain { A, B, C }
+
+enum Explicit : byte { X = 2, Y = 5, Z }
+
+[System.Flags]
+enum Mask { None = 0, A = 1 << 0, B = 1 << 1, C = 0x4, AB = A | B }
+}
+";
+    foreach(var parser in new ICsParser[] { new HandParser(new List<string>()), new RoslynParser(new List<string>()) })
+    {
+      var decls = new CsDecls();
+      parser.ParseSource("src.cs", src, new HashSet<string>(), decls);
+      var who = parser.GetType().Name;
+
+      Assert.That(decls.EnumValues["Plain"].Select(v => v.Value), Is.EqualTo(new[] { 0, 1, 2 }), who + " Plain");
+      //NOTE: Z has no value of its own, so it's Y plus 1
+      Assert.That(decls.EnumValues["Explicit"].Select(v => v.Value), Is.EqualTo(new[] { 2, 5, 6 }), who + " Explicit");
+      Assert.That(decls.EnumValues["Mask"].Select(v => v.Value), Is.EqualTo(new[] { 0, 1, 2, 4, 3 }), who + " Mask");
+      Assert.That(decls.EnumValues["Mask"].Select(v => v.Name),
+        Is.EqualTo(new[] { "None", "A", "B", "C", "AB" }), who + " Mask names");
+    }
+  }
+
+  //NOTE: the generated code carries the number, so a value which can't be worked out has to be said
+  //      out loud rather than guessed at
+  [Test]
+  public void AnEnumValueWhichIsNotAConstantIsAnError()
+  {
+    var src = "namespace Fx { enum Odd { A = SomeClass.Member } }";
+    var e = Assert.Throws<GenException>(() =>
+      new HandParser(new List<string>()).ParseSource("src.cs", src, new HashSet<string>(), new CsDecls()));
+    Assert.That(e.Message, Does.Contain("isn't a member before it"), e.Message);
+  }
+
   //NOTE: the fixtures are worth checking against only if they're actually parsed into something
   [Test]
   public void FixturesCoverSomething()

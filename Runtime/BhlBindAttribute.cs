@@ -90,6 +90,23 @@ public class BhlClassAttribute : Attribute
   public BhlClassAttribute(string name, Type type, params string[] members) {}
 }
 
+//NOTE: binds a native enum as the BHL enum named after it, or 'name'. Put on any declarations type as
+//      a carrier - its own name means nothing, so one type can carry as many as it likes:
+//      [BhlEnum(typeof(EnumHapticFeedback))]
+//      [BhlEnum("Platform", typeof(EnumPlatform))]
+//      interface Enums {}
+//      The values come from the enum in the sources, named and numbered as C# has them, so there is
+//      no second list to keep in step. The generated code checks them against the native enum at
+//      startup outside a release build, which is what catches the two drifting apart
+[Conditional("UNITY_EDITOR")]
+[AttributeUsage(AttributeTargets.Interface | AttributeTargets.Class, AllowMultiple = true)]
+public class BhlEnumAttribute : Attribute
+{
+  public BhlEnumAttribute(Type type) {}
+
+  public BhlEnumAttribute(string name, Type type) {}
+}
+
 //NOTE: the interface declares the BHL interface of the native interface type, named as the interface or 'name':
 //      its methods are called on the object as the native interface, whichever class implements it:
 //      [BhlInterface(typeof(UIWidgets.IUIWidget))] interface IUIWidget { void UpdateStaticData(); }

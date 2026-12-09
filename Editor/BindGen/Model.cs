@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 //NOTE: what a parser extracts from C# sources; the generator works only with this model,
 //      so parsers (Roslyn, hand written) are interchangeable and comparable
@@ -233,13 +234,154 @@ internal class BindAllDecl
   public SrcPos Pos;
 }
 
+//NOTE: [BhlEnum(typeof(T))] - the BHL enum of a native one, named as it or 'name'. Its values are
+//      read from the enum in the sources, so there is nothing to keep in step by hand
+internal class EnumDecl
+{
+  public string Name;
+  public TypeDecl NativeType;
+  public List<string> Usings;
+  public SrcPos Pos;
+}
+
+//NOTE: a value of an enum found in the sources, as the C# compiler would see it: an explicit value
+//      or the previous one plus 1
+internal class EnumValue
+{
+  public string Name;
+  public int Value;
+}
+
+//NOTE: both parsers call this rather than each working the values out, so they can't disagree:
+//      they only have to find the members and the text each is assigned
+internal static class EnumValues
+{
+  //NOTE: C#'s own rule - no value means the previous one plus 1, and the first is 0
+  public static List<EnumValue> Resolve(List<(string name, string expr)> members, string owner, SrcPos pos)
+  {
+    var done = new List<EnumValue>();
+    var by_name = new Dictionary<string, int>();
+    int next = 0;
+    foreach(var (name, expr) in members)
+    {
+      int v = string.IsNullOrEmpty(expr) ? next : Eval(expr, by_name, owner, name, pos);
+      done.Add(new EnumValue { Name = name, Value = v });
+      by_name[name] = v;
+      next = v + 1;
+    }
+    return done;
+  }
+
+  //NOTE: the constant expressions an enum is written with - the numbers, the bit operators, and the
+  //      members before it. Anything else is an error naming the member: the generated code carries
+  //      the number itself, so a value which can't be worked out can't be left to the C# compiler
+  static int Eval(string expr, Dictionary<string, int> prev, string owner, string member, SrcPos pos)
+  {
+    var toks = Regex.Matches(expr, @"0[xX][0-9a-fA-F]+|\d+|[A-Za-z_][A-Za-z0-9_]*|<<|>>|[-~|&^+*/()]")
+      .Cast<Match>().Select(m => m.Value).ToList();
+    if(toks.Count == 0)
+      throw new GenException(pos, $"enum '{owner}': the value of '{member}' is empty");
+
+    int at = 0;
+    int v = Or(toks, ref at, prev, owner, member, pos);
+    if(at != toks.Count)
+      throw new GenException(pos, $"enum '{owner}': the value of '{member}' is '{expr}', which isn't a constant this reads");
+    return v;
+  }
+
+  static int Or(List<string> t, ref int at, Dictionary<string, int> prev, string o, string m, SrcPos pos)
+  {
+    int v = Shift(t, ref at, prev, o, m, pos);
+    while(at < t.Count && (t[at] == "|" || t[at] == "&" || t[at] == "^"))
+    {
+      var op = t[at++];
+      int r = Shift(t, ref at, prev, o, m, pos);
+      v = op == "|" ? v | r : op == "&" ? v & r : v ^ r;
+    }
+    return v;
+  }
+
+  static int Shift(List<string> t, ref int at, Dictionary<string, int> prev, string o, string m, SrcPos pos)
+  {
+    int v = Add(t, ref at, prev, o, m, pos);
+    while(at < t.Count && (t[at] == "<<" || t[at] == ">>"))
+    {
+      var op = t[at++];
+      int r = Add(t, ref at, prev, o, m, pos);
+      v = op == "<<" ? v << r : v >> r;
+    }
+    return v;
+  }
+
+  static int Add(List<string> t, ref int at, Dictionary<string, int> prev, string o, string m, SrcPos pos)
+  {
+    int v = Mul(t, ref at, prev, o, m, pos);
+    while(at < t.Count && (t[at] == "+" || t[at] == "-"))
+    {
+      var op = t[at++];
+      int r = Mul(t, ref at, prev, o, m, pos);
+      v = op == "+" ? v + r : v - r;
+    }
+    return v;
+  }
+
+  static int Mul(List<string> t, ref int at, Dictionary<string, int> prev, string o, string m, SrcPos pos)
+  {
+    int v = Unary(t, ref at, prev, o, m, pos);
+    while(at < t.Count && (t[at] == "*" || t[at] == "/"))
+    {
+      var op = t[at++];
+      int r = Unary(t, ref at, prev, o, m, pos);
+      if(op == "/" && r == 0)
+        throw new GenException(pos, $"enum '{o}': the value of '{m}' divides by zero");
+      v = op == "*" ? v * r : v / r;
+    }
+    return v;
+  }
+
+  static int Unary(List<string> t, ref int at, Dictionary<string, int> prev, string o, string m, SrcPos pos)
+  {
+    if(at < t.Count && t[at] == "-") { ++at; return -Unary(t, ref at, prev, o, m, pos); }
+    if(at < t.Count && t[at] == "~") { ++at; return ~Unary(t, ref at, prev, o, m, pos); }
+    if(at < t.Count && t[at] == "+") { ++at; return Unary(t, ref at, prev, o, m, pos); }
+    return Atom(t, ref at, prev, o, m, pos);
+  }
+
+  static int Atom(List<string> t, ref int at, Dictionary<string, int> prev, string o, string m, SrcPos pos)
+  {
+    if(at >= t.Count)
+      throw new GenException(pos, $"enum '{o}': the value of '{m}' breaks off");
+
+    var tok = t[at++];
+    if(tok == "(")
+    {
+      int v = Or(t, ref at, prev, o, m, pos);
+      if(at >= t.Count || t[at] != ")")
+        throw new GenException(pos, $"enum '{o}': the value of '{m}' is missing a ')'");
+      ++at;
+      return v;
+    }
+    if(tok.StartsWith("0x") || tok.StartsWith("0X"))
+      return unchecked((int)Convert.ToUInt32(tok.Substring(2), 16));
+    if(char.IsDigit(tok[0]))
+      return unchecked((int)uint.Parse(tok));
+    //NOTE: a member of the same enum written before this one, which is all C# allows here anyway
+    if(prev.TryGetValue(tok, out int by_name))
+      return by_name;
+    throw new GenException(pos, $"enum '{o}': the value of '{m}' names '{tok}', which isn't a member before it");
+  }
+}
+
 internal class CsDecls
 {
   public List<BindDecl> Binds = new List<BindDecl>();
   public List<BindAllDecl> BindAlls = new List<BindAllDecl>();
   public List<MethodDecl> Coroutines = new List<MethodDecl>();
   public List<ClassDecl> Classes = new List<ClassDecl>();
+  public List<EnumDecl> EnumDecls = new List<EnumDecl>();
   public HashSet<string> Enums = new HashSet<string>();
+  //NOTE: the values of the enums found in the sources, by the enum's short name
+  public Dictionary<string, List<EnumValue>> EnumValues = new Dictionary<string, List<EnumValue>>();
   //NOTE: the non-private methods of the bound types, by the type's short name and method name
   public Dictionary<(string type, string name), List<MethodDecl>> Methods = new Dictionary<(string, string), List<MethodDecl>>();
   //NOTE: the non-private fields and properties of the bound types, by the type's short name and name
