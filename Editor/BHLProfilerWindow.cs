@@ -44,9 +44,9 @@ namespace UnityBHL
       ScriptingDefines.Draw("BHL_PROFILER", true, null);
 #else
       ScriptingDefines.Draw("BHL_PROFILER", false,
-        "Times script functions, native calls and coroutine ticks - as a table here, or as " +
-        "samples in the Unity Profiler timeline. The VM reports nothing until a profiler is " +
-        "attached below, so this define alone costs a recompile and no speed.");
+        "Times what the VM runs: totals for the VM against the native code it calls, a table per " +
+        "script function, or samples in the Unity Profiler timeline. The VM reports nothing until " +
+        "a profiler is attached below, so this define alone costs a recompile and no speed.");
 #endif
 
       //NOTE: the toggle above is drawn either way - switching the define is what you come here for
@@ -66,6 +66,7 @@ namespace UnityBHL
     class ProfState
     {
       public ProfilerStats stats;
+      public ProfilerTotals totals;
       public string dump;
       //NOTE: when collecting started - attaching or Reset. Negative means neither has happened
       public double since = -1;
@@ -74,7 +75,10 @@ namespace UnityBHL
     static readonly System.Runtime.CompilerServices.ConditionalWeakTable<VM, ProfState> _prof =
       new System.Runtime.CompilerServices.ConditionalWeakTable<VM, ProfState>();
 
-    static readonly string[] ProfModes = { "Off", "Collect stats", "Unity Profiler" };
+    //NOTE: in order of what they cost to run. Totals keeps a timestamp per event and no table, so
+    //      it distorts the numbers far less than the per function one - it is the one to answer
+    //      "is this the VM or the native code it calls" with, which is the usual first question
+    static readonly string[] ProfModes = { "Off", "Totals", "Per function", "Unity Profiler" };
 #endif
 
     //NOTE: per VM and costing nothing until switched on - the VM runs its profiled exec loop only
@@ -91,7 +95,10 @@ namespace UnityBHL
 
         var st = _prof.GetOrCreateValue(vm);
         //NOTE: read back from the VM rather than remembered - something else may have set it
-        int mode = vm.profiler == null ? 0 : vm.profiler is ProfilerStats ? 1 : 2;
+        int mode =
+          vm.profiler == null ? 0 :
+          vm.profiler is ProfilerTotals ? 1 :
+          vm.profiler is ProfilerStats ? 2 : 3;
 
         EditorGUILayout.Space();
         GUILayout.Label("=== " + item.Label + " ===");
@@ -101,27 +108,32 @@ namespace UnityBHL
           if(next == 0)
             vm.profiler = null;
           else if(next == 1)
-          {
+            vm.profiler = st.totals ?? (st.totals = new ProfilerTotals());
+          else if(next == 2)
             vm.profiler = st.stats ?? (st.stats = new ProfilerStats());
-            //NOTE: attaching is when collecting starts, so it's as good a baseline as a Reset
-            st.since = Time.unscaledTimeAsDouble;
-          }
           else
             vm.profiler = new UnityProfiler();
+          //NOTE: attaching is when collecting starts, so it's as good a baseline as a Reset
+          st.since = Time.unscaledTimeAsDouble;
+          st.dump = null;
         }
 
-        if(next == 1)
+        if(next == 1 || next == 2)
         {
           using(new EditorGUILayout.HorizontalScope())
           {
             if(GUILayout.Button("Dump"))
             {
               var span = StatsClock.Elapsed(st.since, out _);
-              st.dump = (span == null ? "" : "collected over " + span + "\n") + st.stats.Dump();
+              st.dump = (span == null ? "" : "collected over " + span + "\n")
+                + (next == 1 ? st.totals.Dump() : st.stats.Dump());
             }
             if(GUILayout.Button("Reset"))
             {
-              st.stats.Reset();
+              if(next == 1)
+                st.totals.Reset();
+              else
+                st.stats.Reset();
               st.dump = null;
               st.since = Time.unscaledTimeAsDouble;
             }
@@ -132,7 +144,7 @@ namespace UnityBHL
             EditorGUILayout.SelectableLabel(st.dump, EditorStyles.textArea,
               GUILayout.ExpandHeight(true), GUILayout.MinHeight(200));
         }
-        else if(next == 2)
+        else if(next == 3)
         {
           EditorGUILayout.HelpBox(
             "Script functions are sampled into the Unity Profiler window - record there, " +

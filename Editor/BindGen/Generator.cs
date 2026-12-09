@@ -1070,6 +1070,14 @@ internal class Generator
           sb.Append($"  static public Val ToVal({cs} v) {{ var dv = new Val(); dv.Encode(v); return dv; }}\n");
           sb.Append($"  static public {cs} FromVal(Val v) {{ {cs} r = default; v.Decode(ref r); return r; }}\n");
         }
+        //NOTE: a Pooled value lives in a holder in Val.obj, not as the object itself - hand written
+        //      code reaching for Val.NewObj here would build a Val the generated accessors then fail
+        //      to read, since they go through the holder
+        else if(c.Decl.Pooled())
+        {
+          sb.Append($"  static public Val ToVal({cs} v) => ValHolder<{cs}>.NewVal(Value, v);\n");
+          sb.Append($"  static public {cs} FromVal(Val v) => ValHolder<{cs}>.Ref(v);\n");
+        }
         else
         {
           sb.Append($"  static public Val ToVal({cs} o) => Val.NewObj(o, Value);\n");
@@ -1234,13 +1242,17 @@ internal class Generator
     sb.Append($"      , native_type: typeof({native})\n");
     if(c.Decl.InVal())
       sb.Append($"      , native_object_getter: (v) => {{ {native} tmp = default; v.Decode(ref tmp); return tmp; }}\n");
+    //NOTE: a Pooled one keeps the value in a holder, so Val.obj is the holder rather than the value
+    //      anyone asking for the native object wants
+    else if(c.Decl.Pooled())
+      sb.Append($"      , native_object_getter: (v) => ValHolder<{native}>.Ref(v)\n");
     sb.Append("      #endif\n");
     sb.Append("    );\n");
     //NOTE: an Auto or Custom one lives in the Val's own numbers, so it has no null to hold:
     //      comparing it with null, assigning null to it or reaching through it with '?.' is a
-    //      compile error naming the type rather than a check which is always false. NOT a Pooled
-    //      one - its holder is a reference in Val.obj and the creator runs only for an explicit
-    //      new(), so a declared and unassigned variable really is null there.
+    //      compile error naming the type rather than a check which is always false. A Pooled one
+    //      is a value type too: its holder is a reference in Val.obj, so it would have a null to
+    //      be - default_init below is what stops that, giving a declared variable the zero instead.
     //      Unguarded, so the .cs reader sees it and the LSP and the CLI agree (needs bhl beta39)
     if(c.Decl.IsValueType())
       sb.Append("    cl.is_value_type = true;\n");
