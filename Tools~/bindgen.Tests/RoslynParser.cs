@@ -338,7 +338,10 @@ internal class RoslynParser : ICsParser
       var members = e.Members
         .Select(m => (m.Identifier.Text, m.EqualsValue?.Value.ToString()))
         .ToList();
-      decls.EnumValues[e.Identifier.Text] = EnumValues.Resolve(members, e.Identifier.Text, Pos(e));
+      decls.EnumSources.Add(new EnumSource {
+        Name = e.Identifier.Text, Ns = Ns(e),
+        Values = EnumValues.Resolve(members, e.Identifier.Text, Pos(e)), Pos = Pos(e),
+      });
     }
 
     List<string> usings = null;

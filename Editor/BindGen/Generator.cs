@@ -577,10 +577,7 @@ internal class Generator
   void EmitEnum(StringBuilder sb, EnumDecl e)
   {
     var native = FullName(e.NativeType);
-    if(!decls.EnumValues.TryGetValue(e.NativeType.Name, out var values))
-      throw new GenException(e.Pos, $"enum '{e.Name}': '{e.NativeType.Text}' isn't an enum of the sources");
-    if(values.Count == 0)
-      throw new GenException(e.Pos, $"enum '{e.Name}': '{e.NativeType.Text}' has no values");
+    var values = FindEnumValues(e);
 
     sb.Append("  {\n");
     sb.Append($"    var en = new EnumSymbolNative({OriginCode(e.Pos)}, \"{e.Name}\"\n");
@@ -594,6 +591,35 @@ internal class Generator
     foreach(var v in values)
       sb.Append($"    CheckEnumValue(en, \"{e.Name}\", \"{v.Name}\", {v.Value});\n");
     sb.Append("  }\n\n");
+  }
+
+  //NOTE: the sources are read, not compiled, so an enum is found by the name written in the typeof.
+  //      Two of the same short name in different namespaces is ordinary in a Unity project, so the
+  //      typeof is matched against each candidate's full name - qualify it and the ambiguity is
+  //      gone. What is never done is picking one of them silently: the values go into the output,
+  //      so the wrong enum means the wrong numbers
+  List<EnumValue> FindEnumValues(EnumDecl e)
+  {
+    var written = e.NativeType.Text.Replace(" ", "");
+    var named = decls.EnumSources.Where(s => s.Name == e.NativeType.Name).ToList();
+    if(named.Count == 0)
+      throw new GenException(e.Pos, $"enum '{e.Name}': '{e.NativeType.Text}' isn't an enum of the sources");
+
+    var hits = named.Count == 1 ? named
+      : named.Where(s => s.FullName == written || s.FullName.EndsWith("." + written) || written.EndsWith("." + s.FullName)).ToList();
+
+    if(hits.Count == 0)
+      throw new GenException(e.Pos,
+        $"enum '{e.Name}': '{e.NativeType.Text}' doesn't name any of {string.Join(", ", named.Select(s => s.FullName))}");
+    if(hits.Count > 1)
+      throw new GenException(e.Pos,
+        $"enum '{e.Name}': '{e.NativeType.Text}' is ambiguous, the sources have {hits.Count} of that name - " +
+        string.Join(", ", hits.Select(s => $"{s.FullName} ({s.Pos.File})")) +
+        " - write the typeof with enough of its namespace to tell them apart");
+
+    if(hits[0].Values.Count == 0)
+      throw new GenException(e.Pos, $"enum '{e.Name}': '{e.NativeType.Text}' has no values");
+    return hits[0].Values;
   }
 
   //NOTE: emitted once per file which registers an enum. The check is what catches the generated

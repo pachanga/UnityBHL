@@ -97,8 +97,7 @@ internal class HandParser : ICsParser
     var tree = new Parser(file, src, defines).Parse();
 
     decls.Enums.UnionWith(tree.Enums);
-    foreach(var kv in tree.EnumValues)
-      decls.EnumValues[kv.Key] = kv.Value;
+    decls.EnumSources.AddRange(tree.EnumSources);
 
     foreach(var c in tree.Types)
     {
@@ -434,7 +433,7 @@ internal class HandParser : ICsParser
     //NOTE: all the type declarations, nested ones included, in the order of the source
     public List<TypeNode> Types = new List<TypeNode>();
     public List<string> Enums = new List<string>();
-    public Dictionary<string, List<EnumValue>> EnumValues = new Dictionary<string, List<EnumValue>>();
+    public List<EnumSource> EnumSources = new List<EnumSource>();
     //NOTE: all the attributes outside of bodies, in the order of the source
     public List<Attr> Attrs = new List<Attr>();
   }
@@ -1034,10 +1033,11 @@ internal class HandParser : ICsParser
         ++p;
         var ename = Id();
         tree.Enums.Add(ename);
+        //NOTE: the declaration's own start, attributes and all, which is where Roslyn puts it too
+        var epos = Pos(toks[start]);
         //NOTE: the base type, ': byte' and the like
         while(!Is("{") && !AtEnd)
           ++p;
-        var epos = Pos(Cur);
         Expect("{");
         var members = new List<(string, string)>();
         while(!Is("}") && !AtEnd)
@@ -1067,7 +1067,10 @@ internal class HandParser : ICsParser
             ++p;
         }
         Expect("}");
-        tree.EnumValues[ename] = EnumValues.Resolve(members, ename, epos);
+        tree.EnumSources.Add(new EnumSource {
+          Name = ename, Ns = string.IsNullOrEmpty(scope) ? null : scope,
+          Values = EnumValues.Resolve(members, ename, epos), Pos = epos,
+        });
         return;
       }
       //NOTE: outside of a type it's a top level statement

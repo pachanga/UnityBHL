@@ -5,6 +5,15 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.62.0] - 2026-12-09
+
+### Changed
+- `[BhlEnum]` finds its enum by the name written in the `typeof`, and says so when that name is
+  ambiguous instead of picking one. Two enums of the same short name in different namespaces is
+  ordinary in a Unity project - drm's sources have 151 such names, `Axis`, `State`, `Condition`
+  among them - and since the values go into the generated output, the wrong enum would mean the
+  wrong numbers. Qualifying the `typeof` with enough of its namespace settles which was meant
+
 ## [0.61.0] - 2026-12-09
 
 ### Added

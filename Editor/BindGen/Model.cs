@@ -252,6 +252,19 @@ internal class EnumValue
   public int Value;
 }
 
+//NOTE: an enum as the sources have it: where it was found, so a [BhlEnum] naming an ambiguous
+//      short name can be told which one it meant by qualifying its typeof
+internal class EnumSource
+{
+  public string Name;
+  //NOTE: the namespace it's declared in, null outside one
+  public string Ns;
+  public List<EnumValue> Values;
+  public SrcPos Pos;
+
+  public string FullName => Ns == null ? Name : Ns + "." + Name;
+}
+
 //NOTE: both parsers call this rather than each working the values out, so they can't disagree:
 //      they only have to find the members and the text each is assigned
 internal static class EnumValues
@@ -380,8 +393,10 @@ internal class CsDecls
   public List<ClassDecl> Classes = new List<ClassDecl>();
   public List<EnumDecl> EnumDecls = new List<EnumDecl>();
   public HashSet<string> Enums = new HashSet<string>();
-  //NOTE: the values of the enums found in the sources, by the enum's short name
-  public Dictionary<string, List<EnumValue>> EnumValues = new Dictionary<string, List<EnumValue>>();
+  //NOTE: every enum found in the sources, short name and all - two of the same name in different
+  //      namespaces is ordinary in a Unity project (Axis, State, Condition), so they are kept apart
+  //      rather than one quietly winning
+  public List<EnumSource> EnumSources = new List<EnumSource>();
   //NOTE: the non-private methods of the bound types, by the type's short name and method name
   public Dictionary<(string type, string name), List<MethodDecl>> Methods = new Dictionary<(string, string), List<MethodDecl>>();
   //NOTE: the non-private fields and properties of the bound types, by the type's short name and name

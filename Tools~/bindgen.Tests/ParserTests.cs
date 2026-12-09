@@ -490,6 +490,35 @@ interface Enums {}
     Assert.That(e.Message, Does.Contain("isn't an enum of the sources"), e.Message);
   }
 
+  //NOTE: two enums of the same short name is ordinary in a Unity project - drm's sources have 151
+  //      such names. Picking one would mean the wrong numbers in the output, so it says so, and a
+  //      typeof with enough namespace on it settles which was meant
+  [Test]
+  public void AnAmbiguousEnumNameIsAnErrorUntilTheTypeofSaysWhich()
+  {
+    var src = @"
+namespace T.One { enum State { Idle = 1 } }
+namespace T.Two { enum State { Idle = 7 } }
+";
+    var ambiguous = @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlEnum(typeof(State))]
+interface Enums {}
+}
+";
+    var e = Assert.Throws<GenException>(() => Generate(ambiguous, src));
+    Assert.That(e.Message, Does.Contain("is ambiguous"), e.Message);
+    Assert.That(e.Message, Does.Contain("T.One.State"), e.Message);
+    Assert.That(e.Message, Does.Contain("T.Two.State"), e.Message);
+
+    var qualified = ambiguous.Replace("typeof(State)", "typeof(T.Two.State)");
+    var gen = Generate(qualified, src);
+    Assert.That(gen, Does.Contain("CheckEnumValue(en, \"State\", \"Idle\", 7)"), "the one the typeof names");
+    Assert.That(gen, Does.Not.Contain("\"Idle\", 1"), "not the other one");
+  }
+
   //NOTE: the values are what the generated registration carries, so a parser working them out
   //      differently is a binding which disagrees with the C# enum. Both read them here, and the
   //      shapes C# allows - no value, explicit, hex, a shift, a member before this one - are all in
@@ -513,11 +542,11 @@ enum Mask { None = 0, A = 1 << 0, B = 1 << 1, C = 0x4, AB = A | B }
       parser.ParseSource("src.cs", src, new HashSet<string>(), decls);
       var who = parser.GetType().Name;
 
-      Assert.That(decls.EnumValues["Plain"].Select(v => v.Value), Is.EqualTo(new[] { 0, 1, 2 }), who + " Plain");
+      Assert.That(decls.EnumSources.First(x => x.Name == "Plain").Values.Select(v => v.Value), Is.EqualTo(new[] { 0, 1, 2 }), who + " Plain");
       //NOTE: Z has no value of its own, so it's Y plus 1
-      Assert.That(decls.EnumValues["Explicit"].Select(v => v.Value), Is.EqualTo(new[] { 2, 5, 6 }), who + " Explicit");
-      Assert.That(decls.EnumValues["Mask"].Select(v => v.Value), Is.EqualTo(new[] { 0, 1, 2, 4, 3 }), who + " Mask");
-      Assert.That(decls.EnumValues["Mask"].Select(v => v.Name),
+      Assert.That(decls.EnumSources.First(x => x.Name == "Explicit").Values.Select(v => v.Value), Is.EqualTo(new[] { 2, 5, 6 }), who + " Explicit");
+      Assert.That(decls.EnumSources.First(x => x.Name == "Mask").Values.Select(v => v.Value), Is.EqualTo(new[] { 0, 1, 2, 4, 3 }), who + " Mask");
+      Assert.That(decls.EnumSources.First(x => x.Name == "Mask").Values.Select(v => v.Name),
         Is.EqualTo(new[] { "None", "A", "B", "C", "AB" }), who + " Mask names");
     }
   }
