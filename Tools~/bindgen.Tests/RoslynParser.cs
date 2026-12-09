@@ -161,24 +161,13 @@ internal class RoslynParser : ICsParser
       //NOTE: ValueType = ValueTypeEncoding.Custom - the member's name alone, as the hand parser reads it
       else if(prop == "ValueType" && named.Expression is MemberAccessExpressionSyntax ma)
         decl.ValueType = ValueTypeEncodings.Parse(ma.Name.Identifier.Text, Pos(named));
-      else if((prop == "New" || prop == "Pod" || prop == "CustomRW" || prop == "AutoCodec") && named.Expression is LiteralExpressionSyntax n && (n.IsKind(SyntaxKind.TrueLiteralExpression) || n.IsKind(SyntaxKind.FalseLiteralExpression)))
-      {
-        var flag = n.IsKind(SyntaxKind.TrueLiteralExpression);
-        //NOTE: the legacy spellings, kept as they were - see UnityBHL.BhlClassAttribute
-        if(prop == "New")
-          decl.New = flag;
-        else if(prop == "Pod")
-          decl.Pod = flag;
-        else if(prop == "CustomRW")
-          decl.CustomRW = flag;
-        else
-          decl.AutoCodec = flag;
-      }
+      else if(prop == "New" && named.Expression is LiteralExpressionSyntax n && (n.IsKind(SyntaxKind.TrueLiteralExpression) || n.IsKind(SyntaxKind.FalseLiteralExpression)))
+        decl.New = n.IsKind(SyntaxKind.TrueLiteralExpression);
       else if((prop == "Implements" || prop == "Inherits") && ArrayItems(named.Expression) is var items && items != null
         && items.All(e => e is LiteralExpressionSyntax s && s.IsKind(SyntaxKind.StringLiteralExpression)))
         (prop == "Implements" ? decl.Implements : decl.Inherits).AddRange(items.Select(e => ((LiteralExpressionSyntax)e).Token.ValueText));
       else
-        throw new GenException(Pos(named), "expected Parent = \"..\", New = true|false, ValueType = ValueTypeEncoding.Auto|Custom|Pooled, Implements or Inherits = new[] { \"..\" }");
+        throw new GenException(Pos(named), "expected Parent = \"..\", New = true|false, ValueType = ValueTypeEncoding.Auto|Inline|Custom|Pooled, Implements or Inherits = new[] { \"..\" }");
     }
 
     foreach(var member in i.Members)

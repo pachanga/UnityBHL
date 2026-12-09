@@ -62,9 +62,9 @@ public class ParserTests
     Assert.DoesNotThrow(() => Run(new BothParser(new HandParser(defines), new RoslynParser(defines))));
   }
 
-  //NOTE: an explicit ValueType is what makes a class a value type - never null, so the type checker
-  //      refuses 'x == null' on it. The legacy Pod keeps its old nullable self, which is the whole
-  //      point of leaving it alone
+  //NOTE: a ValueType is what makes a class a value type - never null, so the type checker refuses
+  //      'x == null' on it. A class bound without one stays an ordinary nullable object, whichever
+  //      way its native type is declared in C#
   [Test]
   public void ValueTypeClassesAreMarkedAndOthersAreNot()
   {
@@ -92,10 +92,9 @@ public class ParserTests
         }
       }
 
-      Assert.That(marked, Is.EquivalentTo(new[] { "Coord", "Spot" }),
+      Assert.That(marked, Is.EquivalentTo(new[] { "Coord", "Pod", "Spot" }),
         "marked: " + string.Join(",", marked) + " plain: " + string.Join(",", plain));
       Assert.That(plain, Does.Contain("Bag"), "a class which isn't a value type stays nullable");
-      Assert.That(plain, Does.Contain("Pod"), "the legacy 'Pod = true' keeps behaving as it did");
       //NOTE: Vec is a native struct bound as an ordinary class - a struct on the C# side doesn't
       //      make it a value type to BHL, only the declaration does
       Assert.That(plain, Does.Contain("Vec"), "a struct bound without ValueType stays nullable");
@@ -109,18 +108,14 @@ public class ParserTests
 
   //NOTE: what each spelling means, both parsers. The legacy ones keep behaving as they did and are
   //      deliberately NOT value types: a project upgrades the package without its bindings changing
-  //      - "in Val", "pooled", "raw box", "is a value type"
-  [TestCase("ValueType = ValueTypeEncoding.Auto",   true,  false, false, true)]
-  [TestCase("ValueType = ValueTypeEncoding.Inline", true,  false, false, true)]
-  [TestCase("ValueType = ValueTypeEncoding.Custom", true,  false, false, true)]
-  [TestCase("ValueType = ValueTypeEncoding.Pooled", false, true,  false, true)]
-  [TestCase("ValueType = UnityBHL.ValueTypeEncoding.Pooled", false, true, false, true)]
-  [TestCase("Pod = true",                           false, false, true,  false)]
-  [TestCase("CustomRW = true",                      true,  false, false, false)]
-  [TestCase("CustomRW = true, AutoCodec = true",    true,  false, false, false)]
-  [TestCase("AutoCodec = true, CustomRW = true",    true,  false, false, false)]
-  [TestCase("",                                     false, false, false, false)]
-  public void EachSpellingMeansWhatItMeant(string attr_args, bool in_val, bool pooled, bool raw_box, bool is_value_type)
+  //      - "in Val", "pooled", "is a value type"
+  [TestCase("ValueType = ValueTypeEncoding.Auto",   true,  false, true)]
+  [TestCase("ValueType = ValueTypeEncoding.Inline", true,  false, true)]
+  [TestCase("ValueType = ValueTypeEncoding.Custom", true,  false, true)]
+  [TestCase("ValueType = ValueTypeEncoding.Pooled", false, true,  true)]
+  [TestCase("ValueType = UnityBHL.ValueTypeEncoding.Pooled", false, true, true)]
+  [TestCase("",                                     false, false, false)]
+  public void EachSpellingMeansWhatItMeant(string attr_args, bool in_val, bool pooled, bool is_value_type)
   {
     var src = @"
 using UnityBHL;
@@ -142,7 +137,6 @@ interface Thing
       var who = $"{parser.GetType().Name}: [{attr_args}]";
       Assert.That(c.InVal(), Is.EqualTo(in_val), who + " InVal");
       Assert.That(c.Pooled(), Is.EqualTo(pooled), who + " Pooled");
-      Assert.That(c.RawBox(), Is.EqualTo(raw_box), who + " RawBox");
       Assert.That(c.IsValueType(), Is.EqualTo(is_value_type), who + " IsValueType");
     }
   }
@@ -419,9 +413,7 @@ interface Dial
     }
   }
 
-  //NOTE: AutoCodec only generates a codec alongside CustomRW, as it always did
-  [TestCase("CustomRW = true, AutoCodec = true", true)]
-  [TestCase("CustomRW = true", false)]
+  //NOTE: which encodings have their codec written for them, and which bring their own
   [TestCase("ValueType = ValueTypeEncoding.Auto", true)]
   [TestCase("ValueType = ValueTypeEncoding.Inline", true)]
   [TestCase("ValueType = ValueTypeEncoding.Custom", false)]

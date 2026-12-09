@@ -5,6 +5,18 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.59.0] - 2026-12-09
+
+### Removed
+- `[BhlClass]`'s `Pod`, `CustomRW` and `AutoCodec`, deprecated since 0.51.0 in favour of
+  `ValueType`. A declaration still using one no longer parses, and the property no longer exists to
+  compile against - a loud break rather than a quiet change of meaning. Every binding in drm,
+  merge2, mmm and puzzles/m3 was migrated first, and all of them regenerate byte identical without
+  the flags
+- with them the **raw box** representation: `Pod` was the only thing that produced it, so the
+  generator drops from four ways of keeping a value to three - in the Val's numbers, in a pooled
+  holder, or as an ordinary object. `Unsafe.Unbox` and the re-box on every write are gone
+
 ## [0.58.0] - 2026-12-08
 
 ### Added

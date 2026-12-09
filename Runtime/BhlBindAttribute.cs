@@ -84,20 +84,6 @@ public class BhlClassAttribute : Attribute
   //      a Pooled one lives beside it in a holder, and says what its zero is so it is never null either.
   //      Which properties the value is, is guessed unless [BhlStored] says so
   public ValueTypeEncoding ValueType;
-  //NOTE: the legacy flags, kept behaving exactly as they always did so that upgrading the package
-  //      moves no existing binding. They are NOT the same thing as ValueType: none of them makes
-  //      the class a value type to BHL, so one stays nullable. Migrating is a behaviour change,
-  //      worth testing - see the ValueType each maps onto below
-  [Obsolete("Replaced by ValueType = ValueTypeEncoding.Pooled - which, unlike Pod, is a value type: " +
-            "never null, and held by a pooled ValHolder<T> rather than re-boxed on every write. " +
-            "Migrating changes behaviour, test it")]
-  public bool Pod;
-  [Obsolete("Replaced by ValueType = ValueTypeEncoding.Custom (with AutoCodec: ValueTypeEncoding.Auto) - " +
-            "which, unlike CustomRW, is a value type: never null. Migrating changes behaviour, test it")]
-  public bool CustomRW;
-  [Obsolete("Replaced by ValueType = ValueTypeEncoding.Auto - which, unlike AutoCodec, also makes the " +
-            "class a value type: never null. Migrating changes behaviour, test it")]
-  public bool AutoCodec;
 
   public BhlClassAttribute(Type type, params string[] members) {}
 
