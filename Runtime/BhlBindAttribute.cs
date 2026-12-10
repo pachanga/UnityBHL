@@ -107,6 +107,24 @@ public class BhlEnumAttribute : Attribute
   public BhlEnumAttribute(string name, Type type) {}
 }
 
+//NOTE: the struct declares a BHL attribute, '@name(args)' on a script's class, function, field..,
+//      named as the struct or 'name' ("ui.range" is 'range' of the BHL namespace 'ui'). Its public
+//      fields in the order written are the arguments: a bool, a number, a string or an enum, which is
+//      all BHL takes there - constants - and every one of them is to be given, there are no defaults:
+//      [BhlAttr] struct export {}
+//      [BhlAttr("ui.range")] struct Range { public float min, max; }
+//      The host reads it back from a symbol into the same struct, by the generated extension:
+//      if(field.TryGetAttr(out Range r)) ..
+//      Needs bhl 3.0.0-beta45
+[Conditional("UNITY_EDITOR")]
+[AttributeUsage(AttributeTargets.Struct)]
+public class BhlAttrAttribute : Attribute
+{
+  public BhlAttrAttribute() {}
+
+  public BhlAttrAttribute(string name) {}
+}
+
 //NOTE: the interface declares the BHL interface of the native interface type, named as the interface or 'name':
 //      its methods are called on the object as the native interface, whichever class implements it:
 //      [BhlInterface(typeof(UIWidgets.IUIWidget))] interface IUIWidget { void UpdateStaticData(); }

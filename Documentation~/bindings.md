@@ -163,6 +163,31 @@ One native type may be named by classes of different configs (the project's `Vec
 uses its own name, else the one of the config it includes; `[BhlType("M2Vector3")]` picks the other one for a parameter
 or a return. Within one config a native type has one name.
 
+## Attributes
+
+A `[BhlAttr]` struct declares an attribute scripts put on their own declarations, `@name(args)`, and is what
+the host reads it back into (needs bhl `3.0.0-beta45`):
+
+```csharp
+[BhlAttr] public struct export {}                       // @export
+[BhlAttr("ui.range")] public struct Range               // @ui.range(0, 100, Kind.Soft)
+{
+  public float min, max;
+  public Kind kind;
+}
+```
+
+```csharp
+if(field_symbol.TryGetAttr(out Range r))                // generated, an overload per struct
+  slider.Setup(r.min, r.max);
+```
+
+It's named as the struct, or by the name given; without one it's in the BHL namespace of its C# one, as a class
+is (`decls_namespace`). The public or internal fields in the order written are the arguments: a `bool`, a number,
+a `string` or an enum bound to BHL - constants are all BHL takes there, so any other type is an error. All of them
+are to be given by a script, there are no defaults. Constants, static fields, properties and methods of the struct
+aren't arguments.
+
 ## Regenerating
 
 | | |

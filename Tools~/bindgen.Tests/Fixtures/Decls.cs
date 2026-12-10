@@ -100,4 +100,21 @@ interface INamedWidget
   string Title();
 }
 
+//NOTE: attributes for scripts: no arguments, a given name in a BHL namespace, several fields of one
+//      declaration, an enum, and members which aren't arguments at all
+[BhlAttr]
+struct export {}
+
+[BhlAttr("ui.range")]
+struct Range
+{
+  public float min, max;
+  internal Fixtures.Src.M3Pos pos;
+  public string hint;
+  public bool strict;
+  public const int Limit = 3;
+  static int counter;
+  public bool Fits(float v) => v >= min && v <= max;
+}
+
 }

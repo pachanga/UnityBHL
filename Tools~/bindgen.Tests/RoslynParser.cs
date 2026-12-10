@@ -51,6 +51,31 @@ internal class RoslynParser : ICsParser
         decls.Coroutines.Add(CoroutineClass(c, attr, Usings(root)));
     }
 
+    foreach(var t in root.DescendantNodes().OfType<TypeDeclarationSyntax>())
+    {
+      var attr = FindAttr(t.AttributeLists, "BhlAttr");
+      if(attr == null)
+        continue;
+      bool named = attr.ArgumentList?.Arguments.Count > 0;
+      var decl = new AttrDecl { Name = named ? StringArg(attr, 0) : t.Identifier.Text, NameGiven = named, Target = FullName(t), Ns = Ns(t), Pos = Pos(t) };
+      foreach(var f in t.Members.OfType<FieldDeclarationSyntax>().Where(f => !f.Modifiers.Any(SyntaxKind.StaticKeyword) && !f.Modifiers.Any(SyntaxKind.ConstKeyword)))
+      {
+        foreach(var v in f.Declaration.Variables)
+        {
+          decl.Fields.Add(new FieldDecl {
+            Name = v.Identifier.Text,
+            Type = Type(f.Declaration.Type),
+            Get = f.Modifiers.Any(SyntaxKind.PublicKeyword) || f.Modifiers.Any(SyntaxKind.InternalKeyword),
+            Set = !f.Modifiers.Any(SyntaxKind.ReadOnlyKeyword),
+            IsField = true,
+            Usings = Usings(root),
+            Pos = Pos(v),
+          });
+        }
+      }
+      decls.AttrDecls.Add(decl);
+    }
+
     //NOTE: a carrier type can hold any number of them, its own name means nothing
     foreach(var attr in root.DescendantNodes().OfType<AttributeSyntax>().Where(a => IsAttr(a, "BhlEnum")))
     {

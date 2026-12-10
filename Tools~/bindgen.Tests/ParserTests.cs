@@ -598,6 +598,66 @@ enum Mask { None = 0, A = 1 << 0, B = 1 << 1, C = 0x4, AB = A | B }
     Assert.That(e.Message, Does.Contain("isn't a member before it"), e.Message);
   }
 
+  //NOTE: end to end: a [BhlAttr] struct becomes the declaration scripts compile against and the
+  //      reader the host gets the same struct back from
+  [Test]
+  public void AnAttrIsDeclaredAndReadBackIntoItsStruct()
+  {
+    var decls = @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlAttr] struct export {}
+
+[BhlAttr(""ui.range"")]
+struct Range
+{
+  public float min, max;
+  public T.Src.Kind kind;
+  public string hint;
+  public bool strict;
+  public long big;
+}
+}
+";
+    var gen = Generate(decls, "namespace T.Src { enum Kind { A, B } }");
+    Assert.That(gen, Does.Contain("\"export\"));"), gen);
+    //NOTE: the given name puts it in a BHL namespace, the arguments are the fields in their order
+    Assert.That(gen, Does.Contain(
+      "\"range\", types.T(\"float\"), types.T(\"float\"), types.T(\"Kind\"), types.T(\"string\"), types.T(\"bool\"), types.T(\"int\")));"));
+    Assert.That(gen, Does.Contain("types.ns.Nest(\"ui\").Define(new AttrSymbol("));
+
+    Assert.That(gen, Does.Contain("TryGetAttr(this Symbol s, out global::T.Decls.export a)"));
+    Assert.That(gen, Does.Contain("TryGetAttr(this Symbol s, out global::T.Decls.Range a)"));
+    //NOTE: found by the full BHL name, which is how bhl stores it on the symbol
+    Assert.That(gen, Does.Contain("FindAttr(s, \"ui.range\", out var args)"));
+    Assert.That(gen, Does.Contain("a.max = (float)args[1].num;"));
+    Assert.That(gen, Does.Contain("EnumArg(args[2], out a.kind);"));
+    Assert.That(gen, Does.Contain("a.hint = args[3].str;"));
+    Assert.That(gen, Does.Contain("a.strict = args[4].num != 0;"));
+    Assert.That(gen, Does.Contain("a.big = (long)args[5].num;"));
+  }
+
+  //NOTE: an argument is a constant in BHL, so a field of a class could never be written by a script;
+  //      and a field the generated reader can't assign is said here, not by the C# compiler later
+  [TestCase("public T.Src.Dial dial;", "an argument is a bool, a number, a string or an enum")]
+  [TestCase("float min;", "expected public or internal and not readonly")]
+  [TestCase("public readonly float min;", "expected public or internal and not readonly")]
+  public void AnAttrFieldWhichCanNotBeAnArgumentIsAnError(string field, string error)
+  {
+    var decls = "using UnityBHL;\nnamespace T.Decls { [BhlAttr] struct Odd { " + field + " } }";
+    var e = Assert.Throws<GenException>(() => Generate(decls, DialSrc));
+    Assert.That(e.Message, Does.Contain(error), e.Message);
+  }
+
+  [Test]
+  public void AnAttrDeclaredTwiceIsAnError()
+  {
+    var decls = "using UnityBHL;\nnamespace T.Decls { [BhlAttr] struct tag {} [BhlAttr(\"tag\")] struct Other {} }";
+    var e = Assert.Throws<GenException>(() => Generate(decls, ""));
+    Assert.That(e.Message, Does.Contain("attribute 'tag' is declared twice"), e.Message);
+  }
+
   //NOTE: the fixtures are worth checking against only if they're actually parsed into something
   [Test]
   public void FixturesCoverSomething()

@@ -43,7 +43,7 @@ internal class Generator
   List<(string file, string src)> sources;
   readonly Dictionary<string, bool> declared = new Dictionary<string, bool>();
 
-  static readonly System.Text.RegularExpressions.Regex decl_attrs = new System.Text.RegularExpressions.Regex(@"BhlClass|BhlInterface|BhlEnum|BhlCoroutine|BhlBind\s*\(\s*typeof");
+  static readonly System.Text.RegularExpressions.Regex decl_attrs = new System.Text.RegularExpressions.Regex(@"BhlClass|BhlInterface|BhlEnum|BhlAttr|BhlCoroutine|BhlBind\s*\(\s*typeof");
 
   static bool IsDeclFile(string src) => decl_attrs.IsMatch(src);
 
@@ -79,6 +79,8 @@ internal class Generator
   //NOTE: holds the ToVal/FromVal extensions. One per config, so two configs in one assembly don't
   //      collide - they generate into namespaces of their own
   const string ValConvClass = "BhlValConv";
+  //NOTE: holds the TryGetAttr extensions, one per config as ValConvClass is
+  const string AttrsClass = "BhlAttrs";
   //NOTE: its name and the '//dep:' lines of its header are read outside the generator too: BindGenDeps and
   //      bindgen_last_output() of bin~/bindgen.inc.php
   public const string MainFile = "register.cs";
@@ -221,6 +223,21 @@ internal class Generator
         throw new GenException(c.Pos, $"'{bhl_name}' is bound twice, also at {other}");
       seen.Add(bhl_name, c.Pos);
       AddFunc(c, c.Pos.File);
+    }
+
+    var seen_attrs = new HashSet<string>();
+    foreach(var a in decls.AttrDecls)
+    {
+      //NOTE: as a class: one named by its declaration is in the BHL namespace of its C# one
+      var ns = a.NameGiven ? null : BhlNs(a.Pos.File, a.Ns);
+      if(ns != null)
+        a.Name = ns + "." + a.Name;
+      CheckName(a.Name, a.Pos);
+      if(!seen_attrs.Add(a.Name))
+        throw new GenException(a.Pos, $"attribute '{a.Name}' is declared twice");
+      //NOTE: said here rather than by the C# compiler about a generated file nobody wrote
+      foreach(var f in a.Fields.Where(f => !f.Get || !f.Set))
+        throw new GenException(f.Pos, $"attribute '{a.Name}': field '{f.Name}' is an argument, it's expected public or internal and not readonly");
     }
 
     ResolveBases();
@@ -612,6 +629,63 @@ internal class Generator
       sb.Append($"    CheckEnumValue(en, \"{e.Name}\", \"{v.Name}\", {v.Value});\n");
     sb.Append("  }\n\n");
   }
+
+  //NOTE: BHL takes only constants as the arguments of an attribute - literals and enum values - so a
+  //      field of any other type would declare an attribute no script could ever write
+  void EmitAttr(StringBuilder sb, AttrDecl a)
+  {
+    var args = "";
+    foreach(var f in a.Fields)
+    {
+      var t = Resolve(f.Type, false);
+      if(t.Kind != Kind.Builtin && t.Kind != Kind.Enum)
+        throw new GenException(f.Pos, $"attribute '{a.Name}': '{f.Name}' is a '{f.Type.Text}', an argument is a bool, a number, a string or an enum");
+      args += ", " + TypeRefCode(t);
+    }
+    sb.Append($"  {NsScope("types.ns", a.Name)}.Define(new AttrSymbol({OriginCode(a.Pos)}, \"{ShortName(a.Name)}\"{args}));\n\n");
+  }
+
+  //NOTE: the attribute a script put on the symbol, read back into the struct declaring it. BHL keeps
+  //      every argument as a Const, a number or a string, whatever its declared type. An enum goes
+  //      through EnumArg rather than a cast, so the generated code never has to name the field's type
+  //      - the name as the declaration wrote it may not resolve from the namespace of the output
+  void EmitAttrReader(StringBuilder sb, AttrDecl a)
+  {
+    sb.Append($"  static public bool TryGetAttr(this Symbol s, out global::{a.Target} a)\n  {{\n");
+    sb.Append("    a = default;\n");
+    sb.Append($"    if(!FindAttr(s, \"{a.Name}\", out var args))\n      return false;\n");
+    for(int i = 0; i < a.Fields.Count; ++i)
+    {
+      var f = a.Fields[i];
+      var t = Resolve(f.Type, false);
+      if(t.Kind == Kind.Enum)
+        sb.Append($"    EnumArg(args[{i}], out a.{f.Name});\n");
+      else if(t.Cs == "string")
+        sb.Append($"    a.{f.Name} = args[{i}].str;\n");
+      else if(t.Cs == "bool")
+        sb.Append($"    a.{f.Name} = args[{i}].num != 0;\n");
+      else
+        sb.Append($"    a.{f.Name} = ({t.Cs})args[{i}].num;\n");
+    }
+    sb.Append("    return true;\n  }\n\n");
+  }
+
+  const string AttrHelpers =
+    "  static bool FindAttr(Symbol s, string name, out Const[] args)\n" +
+    "  {\n" +
+    "    args = null;\n" +
+    "    if(s.attrs == null)\n" +
+    "      return false;\n" +
+    "    foreach(var a in s.attrs)\n" +
+    "    {\n" +
+    "      if(a.name != name)\n" +
+    "        continue;\n" +
+    "      args = a.args;\n" +
+    "      return true;\n" +
+    "    }\n" +
+    "    return false;\n" +
+    "  }\n\n" +
+    "  static void EnumArg<T>(Const c, out T v) where T : struct, System.Enum => v = (T)System.Enum.ToObject(typeof(T), (long)c.num);\n";
 
   //NOTE: the sources are read, not compiled, so an enum is found by the name written in the typeof.
   //      Two of the same short name in different namespaces is ordinary in a Unity project, so the
@@ -1086,6 +1160,7 @@ internal class Generator
     var resolved = funcs.Where(f => owners[f.decl_file] == cur).Select(f => (f: ResolveFunc(f.m), f.decl_file)).ToList();
     var classes = decls.Classes.Where(c => owners[c.Pos.File] == cur).Select(ResolveClass).ToList();
     var enums = decls.EnumDecls.Where(e => owners[e.Pos.File] == cur).ToList();
+    var attrs = decls.AttrDecls.Where(a => owners[a.Pos.File] == cur).ToList();
     funcs_count = resolved.Count;
     classes_count = classes.Count;
     var all_funcs = resolved.Select(r => r.f).Concat(classes.SelectMany(c => c.Methods)).ToList();
@@ -1131,6 +1206,9 @@ internal class Generator
     //NOTE: before the classes, a field or an argument of one may be an enum
     foreach(var e in enums)
       EmitEnum(sb, e);
+    //NOTE: after the enums, an argument of one may be an enum
+    foreach(var a in attrs)
+      EmitAttr(sb, a);
     foreach(var kv in proxies)
       EmitProxy(sb, kv.Key, kv.Value);
     foreach(var slice in slices)
@@ -1208,6 +1286,16 @@ internal class Generator
         sb.Append($"  static public Val ToVal(this {cs} v) => Types_{id}.ToVal(v);\n");
         sb.Append($"  static public void FromVal(this Val v, out {cs} o) => o = Types_{id}.FromVal(v);\n");
       }
+      sb.Append("}\n");
+      sb.Append("#endif\n\n");
+    }
+    if(attrs.Count > 0)
+    {
+      sb.Append("#if !BHL_FRONT\n");
+      sb.Append($"static public class {AttrsClass}\n{{\n");
+      foreach(var a in attrs)
+        EmitAttrReader(sb, a);
+      sb.Append(AttrHelpers);
       sb.Append("}\n");
       sb.Append("#endif\n\n");
     }

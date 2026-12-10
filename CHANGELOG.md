@@ -5,6 +5,38 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.64.0] - 2026-12-10
+
+### Added
+- `[BhlAttr]` on a struct declares a BHL attribute, bhl `3.0.0-beta45`'s `@name(args)` on a script's
+  class, function, field and so on. It's named as the struct or after the name given, and its fields
+  in the order written are the arguments:
+
+  ```csharp
+  [BhlAttr] public struct export {}
+  [BhlAttr("ui.range")] public struct Range { public float min, max; }
+  ```
+
+  The same struct is what the host gets it back in - bindgen generates a `TryGetAttr` overload per
+  struct, so nobody compares names or indexes `Const[]` by hand:
+
+  ```csharp
+  if(symbol.TryGetAttr(out Range r)) ..
+  ```
+
+  An argument is a `bool`, a number, a `string` or an enum, which is all BHL takes there - constants.
+  A field of any other type is an error at generation, as it would declare an attribute no script
+  could write; so is a field the generated reader couldn't assign, a private or a readonly one
+
+### Changed
+- the package now asks for bhl `3.0.0-beta45`, which is where attributes are. Nothing of the package
+  itself uses them: bindings without a `[BhlAttr]` generate as before and still compile against beta43
+
+### Fixed
+- a new file with nothing but `[BhlEnum]` in it didn't make the editor regenerate the bindings until
+  some other file of theirs changed: the editor's list of what makes a file a declarations one
+  missed the attribute (the generator's own had it)
+
 ## [0.63.0] - 2026-12-09
 
 ### Added

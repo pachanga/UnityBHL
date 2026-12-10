@@ -244,6 +244,23 @@ internal class EnumDecl
   public SrcPos Pos;
 }
 
+//NOTE: [BhlAttr] struct - the BHL attribute '@name(args)' scripts may put on their declarations,
+//      named as the struct or 'name'. Its fields in the order written are the arguments, and the
+//      same struct is what the generated TryGetAttr reads them back into
+internal class AttrDecl
+{
+  public string Name;
+  public bool NameGiven;
+  //NOTE: the struct as C# names it, with its namespace and the types it's nested in
+  public string Target;
+  //NOTE: the C# namespace of the struct, null if none
+  public string Ns;
+  //NOTE: the instance fields, private ones too: Get is whether the generated code can reach it,
+  //      Set whether it can assign it - the generator says which one it can't
+  public List<FieldDecl> Fields = new List<FieldDecl>();
+  public SrcPos Pos;
+}
+
 //NOTE: a value of an enum found in the sources, as the C# compiler would see it: an explicit value
 //      or the previous one plus 1
 internal class EnumValue
@@ -392,6 +409,7 @@ internal class CsDecls
   public List<MethodDecl> Coroutines = new List<MethodDecl>();
   public List<ClassDecl> Classes = new List<ClassDecl>();
   public List<EnumDecl> EnumDecls = new List<EnumDecl>();
+  public List<AttrDecl> AttrDecls = new List<AttrDecl>();
   public HashSet<string> Enums = new HashSet<string>();
   //NOTE: every enum found in the sources, short name and all - two of the same name in different
   //      namespaces is ordinary in a Unity project (Axis, State, Condition), so they are kept apart

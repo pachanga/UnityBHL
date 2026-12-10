@@ -41,6 +41,31 @@ internal class HandParser : ICsParser
         decls.Coroutines.Add(CoroutineClass(c, attr, tree.Usings));
     }
 
+    foreach(var t in tree.Types)
+    {
+      var attr = FindAttr(t.Attrs, "BhlAttr");
+      if(attr == null)
+        continue;
+      bool named = attr.Args != null && attr.Args.Count > 0;
+      var decl = new AttrDecl { Name = named ? StringArg(attr, 0) : t.Name, NameGiven = named, Target = t.FullName, Ns = t.Ns, Pos = t.Pos };
+      foreach(var member in t.Members.Where(m => m.Kind == MemberKind.Field && !m.Mods.Contains("static") && !m.Mods.Contains("const")))
+      {
+        foreach(var v in member.Vars)
+        {
+          decl.Fields.Add(new FieldDecl {
+            Name = v.name,
+            Type = member.Type,
+            Get = member.Mods.Contains("public") || member.Mods.Contains("internal"),
+            Set = !member.Mods.Contains("readonly"),
+            IsField = true,
+            Usings = tree.Usings,
+            Pos = v.pos,
+          });
+        }
+      }
+      decls.AttrDecls.Add(decl);
+    }
+
     //NOTE: a carrier type can hold any number of them, its own name means nothing
     foreach(var attr in tree.Types.SelectMany(t => t.Attrs))
     {

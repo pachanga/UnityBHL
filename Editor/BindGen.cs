@@ -14,7 +14,7 @@ namespace UnityBHL
   //      gamectl runs the same code as a dotnet tool (Tools~/bindgen)
   public class BindGen : AssetPostprocessor
   {
-    static readonly Regex decl_attr = new Regex(@"^\s*\[(BhlBind|BhlClass|BhlInterface|BhlCoroutine)\b", RegexOptions.Multiline);
+    static readonly Regex decl_attr = new Regex(@"^\s*\[(BhlBind|BhlClass|BhlInterface|BhlEnum|BhlAttr|BhlCoroutine)\b", RegexOptions.Multiline);
 
     internal const string ConfName = "bhl_bindgen.json";
 
