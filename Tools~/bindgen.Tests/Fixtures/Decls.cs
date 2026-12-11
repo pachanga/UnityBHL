@@ -52,6 +52,16 @@ interface Bag
   int Count { get; }
 }
 
+//NOTE: constructors: the native one of these arguments, an overload, and one made by a body - whose first
+//      parameter of the native type is an argument, not self as it is of a method
+[BhlClass(typeof(Fixtures.Src.Hero), nameof(Fixtures.Src.Hero.Name))]
+interface Hero
+{
+  [BhlCtor] void New(string name, int hp);
+  [BhlCtor] void New(Fixtures.Src.Hero other);
+  [BhlCtor] static Fixtures.Src.Hero Make(VM vm, float seed) => new Fixtures.Src.Hero("seeded", (int)seed);
+}
+
 //NOTE: a named class, the interface doesn't hide the native type
 [BhlClass("Vec", typeof(Fixtures.Src.Vec), nameof(Fixtures.Src.Script.Vec_Length))]
 interface VecDecl

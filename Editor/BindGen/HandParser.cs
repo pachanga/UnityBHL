@@ -292,6 +292,7 @@ internal class HandParser : ICsParser
         var op = FindAttr(member.Attrs, "BhlOp");
         method.Op = op != null ? StringArg(op, 0) : null;
         method.IsStatic = HasAttr(member.Attrs, "BhlStatic") || op != null;
+        method.IsCtor = HasAttr(member.Attrs, "BhlCtor");
         if(member.HasBody && !member.Mods.Contains("static"))
           throw new GenException(member.Pos, $"a method with a body in '{i.Name}' is expected static");
         method.HasBody = member.HasBody;

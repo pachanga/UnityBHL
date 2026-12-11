@@ -139,6 +139,9 @@ internal class MethodDecl
   public bool IsStatic;
   //NOTE: [BhlOp("==")] of a [BhlClass] interface method: also bound as the operator, calls the C# operator
   public string Op;
+  //NOTE: [BhlCtor] of a [BhlClass] interface method: a constructor of the class, 'new Name(..)' in BHL. Without a
+  //      body it's the native constructor of these arguments, with one the static method making the object
+  public bool IsCtor;
   public TypeDecl ReturnType;
   //NOTE: [return: BhlType("Name")], see ParamDecl.BhlType
   public string ReturnBhlType;

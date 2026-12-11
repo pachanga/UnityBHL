@@ -270,11 +270,40 @@ internal class Generator
       //NOTE: as BHL calls an interface method on the object, whichever class it is
       foreach(var m in c.Methods.Where(m => c.IsInterface && (m.IsStatic || m.HasBody)))
         throw new GenException(m.Pos, $"interface method '{c.Name}.{m.Name}' can't be static or have a body");
+      foreach(var m in c.Methods.Where(m => c.IsInterface && m.IsCtor))
+        throw new GenException(m.Pos, $"interface '{c.Name}' can't have a constructor, a class has them");
+      //NOTE: BHL's own rule: once a class has a constructor, 'new X' needs the one without arguments. New = true
+      //      promised exactly that, so it stays true by becoming that constructor
+      if(c.New && c.Methods.Any(m => m.IsCtor))
+      {
+        foreach(var m in c.Methods.Where(m => m.IsCtor && m.Params.All(p => IsVm(p.Type))))
+          throw new GenException(m.Pos, $"class '{c.Name}': New = true is the constructor without arguments already");
+        c.Methods.Add(new MethodDecl { Name = "New", IsCtor = true, ReturnType = new TypeDecl { Text = "void", Keyword = "void", Pos = c.Pos }, Usings = c.Usings, Pos = c.Pos });
+      }
       AddImports(owners[c.Pos.File], c.Usings);
       foreach(var r in c.MemberRefs)
         AddMember(c, r);
       foreach(var m in c.Methods)
       {
+        if(m.IsCtor)
+        {
+          if(m.Op != null || m.Native != null || m.IsStatic)
+            throw new GenException(m.Pos, "a [BhlCtor] can't be an operator or have [BhlNative] or [BhlStatic]");
+          //NOTE: DefineCtor of bhl has no way to say how many of the arguments are optional, and a constructor may
+          //      be overloaded, which is how the same thing is said
+          foreach(var p in m.Params.Where(p => p.Default != null))
+            throw new GenException(p.Pos, $"a constructor's parameter can't have a default, declare an overload without '{p.Name}'");
+          //NOTE: the first parameter of the native type isn't self here, as it is of a method: it's a copy constructor
+          if(m.HasBody)
+          {
+            if(m.ReturnType.Name != c.NativeType.Name)
+              throw new GenException(m.ReturnType.Pos, $"a [BhlCtor] with a body makes the object, it's expected to return {c.NativeType.Text}");
+            m.Target = "global::" + (c.Ns != null ? c.Ns + "." : "") + c.DeclName;
+          }
+          else if(m.ReturnType.Keyword != "void")
+            throw new GenException(m.ReturnType.Pos, "a [BhlCtor] without a body is the native constructor of its arguments, it's declared void");
+          continue;
+        }
         //NOTE: a static method with a body of the declaration itself: of the native type first a method on it (self),
         //      else a static one
         if(m.HasBody)
@@ -1141,6 +1170,13 @@ internal class Generator
       if(f.type.Kind == Kind.AnyArr || f.type.Kind == Kind.Func)
         throw new GenException(f.decl.Pos, $"a field of type '{f.decl.Type.Text}' is not supported");
     }
+    //NOTE: by the BHL types: float and double are different constructors to C# and the same one to BHL
+    var seen_ctors = new HashSet<string>();
+    foreach(var m in cl.Methods.Where(m => m.Decl.IsCtor))
+    {
+      if(!seen_ctors.Add(string.Join(",", m.Args.Select(a => TypeRefCode(a.type)))))
+        throw new GenException(m.Decl.Pos, $"class '{c.Name}' has two constructors of the same BHL arguments");
+    }
     return cl;
   }
 
@@ -1426,11 +1462,16 @@ internal class Generator
     var name = Id(c.Decl.Name);
     var native = c.Self.Cs;
     sb.Append("  {\n");
-    if(c.Decl.New)
+    var ctors = c.Methods.Where(m => m.Decl.IsCtor).ToList();
+    //NOTE: bhl runs the creator and then the constructor picked by the arguments, which has the instance on the
+    //      stack. A native object is made by its own constructor, arguments and all, so with [BhlCtor]s the
+    //      creator only makes the slot - nothing is constructed twice and the type needs no parameterless one
+    bool has_creator = c.Decl.New || ctors.Count > 0;
+    if(has_creator)
     {
       sb.Append($"    static void ctor_{name}(VM.ExecState exec, ref Val v, IType type)\n    {{\n");
       sb.Append("    #if !BHL_FRONT\n");
-      sb.Append($"      var o = new {native}();\n");
+      sb.Append($"      var o = {(ctors.Count > 0 ? $"default({native})" : $"new {native}()")};\n");
       sb.Append(
         c.Decl.InVal() ? "      v.Encode(o);\n" :
         //NOTE: SetObj, not SetObjNoRefc - a holder is refcounted, and MutableRef's copy on write
@@ -1449,7 +1490,7 @@ internal class Generator
     sb.Append($"    var cl = new ClassSymbolNative({OriginCode(c.Decl.Pos)}, \"{ShortName(c.Decl.Name)}\",\n");
     sb.Append(c.Decl.Parent != null ? $"      types.T(\"{c.Decl.Parent}\"),\n" : "      new ProxyType(),\n");
     sb.Append($"      proxy_implements: {ProxyTypes(c.Decl.Implements)},\n");
-    sb.Append($"      creator: {(c.Decl.New ? "ctor_" + name : "null")}\n");
+    sb.Append($"      creator: {(has_creator ? "ctor_" + name : "null")}\n");
     sb.Append("      #if !BHL_FRONT\n");
     sb.Append($"      , native_type: typeof({native})\n");
     if(c.Decl.InVal())
@@ -1521,7 +1562,10 @@ internal class Generator
       sb.Append("    }\n");
     }
 
-    foreach(var m in c.Methods)
+    for(int i = 0; i < ctors.Count; ++i)
+      EmitCtor(sb, c, ctors[i], $"new_{name}_{i}");
+
+    foreach(var m in c.Methods.Where(m => !m.Decl.IsCtor))
     {
       bool self_arg = m.Decl.SelfArgType != null;
       //NOTE: a static one is called on the native type, it has no self
@@ -1537,6 +1581,45 @@ internal class Generator
         EmitFunc(sb, m, name + "_" + m.Name, "cl", m.Decl.HasBody ? $"{m.Decl.Target}.{m.Decl.Name}" : self_arg ? $"{m.Decl.Target}.{name}_{m.Name}" : "__self." + (m.Decl.Native ?? m.Name), c.Self, self_arg);
     }
     sb.Append("  }\n");
+  }
+
+  //NOTE: the arguments are popped and the object made of them is put where the creator left the slot, on the
+  //      top of the stack - where bhl expects the instance to stay (needs bhl 3.0.0-beta51)
+  static void EmitCtor(StringBuilder sb, Class c, Func f, string local_fn)
+  {
+    var native = c.Self.Cs;
+    sb.Append("    {\n");
+    sb.Append("      #if !BHL_FRONT\n");
+    sb.Append($"      static bhl.Coroutine {local_fn}(VM.ExecState exec, FuncArgsInfo args_info)\n      {{\n");
+    foreach(var a in f.Args)
+      sb.Append($"        {a.type.Native} __{a.name} = default;\n");
+    ReadArgs(sb, f, "__", "        ");
+    var call_args = f.Args.Select(a => "__" + a.name);
+    if(f.PassVm != null)
+      call_args = call_args.Prepend(f.PassVm);
+    sb.Append($"        var o = {(f.Decl.HasBody ? $"{f.Decl.Target}.{f.Decl.Name}" : "new " + native)}({string.Join(", ", call_args)});\n");
+    sb.Append("        ref var v = ref exec.stack.Peek();\n");
+    sb.Append(
+      c.Decl.InVal() ? "        v.Encode(o);\n" :
+      //NOTE: into the holder the creator made, a new one would leave that one never released
+      c.Decl.Pooled() ? $"        ValHolder<{native}>.MutableRef(ref v) = o;\n" :
+      "        v.SetObjNoRefc(o, v.type);\n");
+    foreach(var a in f.Args)
+    {
+      var dispose = DisposeArg(a.type, "__" + a.name);
+      if(dispose != null)
+        sb.Append($"        {dispose}\n");
+    }
+    sb.Append("        return null;\n      }\n");
+    sb.Append("      #endif\n\n");
+    sb.Append("      cl.DefineCtor(\n");
+    sb.Append("        #if !BHL_FRONT\n");
+    sb.Append($"        {local_fn}\n");
+    sb.Append("        #else\n        null\n        #endif\n");
+    foreach(var a in f.Args)
+      sb.Append($"        , new FuncArgSymbol(\"{a.name}\", {TypeRefCode(a.type)}, false)\n");
+    sb.Append("      );\n");
+    sb.Append("    }\n");
   }
 
   //NOTE: as metagen_bhl_bind binds an interface: its methods are called on the object as the native interface

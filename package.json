@@ -1,7 +1,7 @@
 {
   "name": "com.bitgames.unitybhl",
   "displayName": "BHL SDK",
-  "version": "0.64.0",
+  "version": "0.65.0",
   "description": "Unity SDK for BHL scripting language",
   "unity": "2021.3",
   "license": "MIT",
@@ -12,7 +12,7 @@
     "bhl"
   ],
   "dependencies": {
-    "com.bitgames.bhl": "3.0.0-beta45",
+    "com.bitgames.bhl": "3.0.0-beta51",
     "com.unity.nuget.newtonsoft-json": "3.2.1"
   }
 }

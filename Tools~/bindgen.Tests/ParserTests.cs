@@ -598,6 +598,80 @@ enum Mask { None = 0, A = 1 << 0, B = 1 << 1, C = 0x4, AB = A | B }
     Assert.That(e.Message, Does.Contain("isn't a member before it"), e.Message);
   }
 
+  const string HeroSrc = @"
+namespace T.Src
+{
+class Hero
+{
+  public Hero() {}
+  public Hero(string name, int hp) {}
+}
+struct Pod { public int A { get; set; } public Pod(int a) { A = a; } }
+}
+";
+
+  //NOTE: bhl runs the creator and then the constructor, so with [BhlCtor]s the creator only makes the slot and
+  //      each constructor makes the object - New = true becomes the one without arguments rather than a
+  //      creator constructing an object the constructor would then throw away
+  [Test]
+  public void CtorsMakeTheObjectAndTheCreatorOnlyTheSlot()
+  {
+    var decls = @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlClass(typeof(T.Src.Hero), New = true)]
+interface Hero
+{
+  [BhlCtor] void New(string name, int hp);
+  [BhlCtor] static T.Src.Hero Copy(T.Src.Hero other) => other;
+}
+
+[BhlClass(typeof(T.Src.Pod), ValueType = ValueTypeEncoding.Pooled)]
+interface Pod
+{
+  int A { get; set; }
+  [BhlCtor] void New(int a);
+}
+}
+";
+    var gen = Generate(decls, HeroSrc);
+    Assert.That(gen, Does.Contain("var o = default(T.Src.Hero);"), gen);
+    Assert.That(gen, Does.Contain("creator: ctor_Hero"));
+    Assert.That(gen, Does.Contain("var o = new T.Src.Hero(__name, __hp);"));
+    Assert.That(gen, Does.Contain("v.SetObjNoRefc(o, v.type);"));
+    //NOTE: the body makes the object, and its parameter of the native type is an argument
+    Assert.That(gen, Does.Contain("var o = global::T.Decls.Hero.Copy(__other);"));
+    //NOTE: New = true
+    Assert.That(gen, Does.Contain("var o = new T.Src.Hero();"));
+    Assert.That(Regex.Matches(gen, @"cl\.DefineCtor\(").Count, Is.EqualTo(4));
+    //NOTE: a Pooled one goes into the holder the creator made, and needs no New for a creator
+    Assert.That(gen, Does.Contain("creator: ctor_Pod"));
+    Assert.That(gen, Does.Contain("ValHolder<T.Src.Pod>.MutableRef(ref v) = o;"));
+  }
+
+  //NOTE: a class without [BhlCtor] is generated as it always was, so it needs no newer bhl
+  [Test]
+  public void AClassWithoutCtorsIsCreatedAsBefore()
+  {
+    var gen = Generate("using UnityBHL;\nnamespace T.Decls { [BhlClass(typeof(T.Src.Hero), New = true)] interface Hero {} }", HeroSrc);
+    Assert.That(gen, Does.Contain("var o = new T.Src.Hero();"), gen);
+    Assert.That(gen, Does.Not.Contain("DefineCtor"));
+  }
+
+  [TestCase("", "[BhlCtor] void New(int hp = 3);", "can't have a default, declare an overload")]
+  [TestCase("", "[BhlCtor] int New(int hp);", "it's declared void")]
+  [TestCase("", "[BhlCtor] static int Make(int hp) => hp;", "it's expected to return T.Src.Hero")]
+  [TestCase("", "[BhlCtor] [BhlStatic] void New(int hp);", "can't be an operator or have [BhlNative] or [BhlStatic]")]
+  [TestCase("", "[BhlCtor] void A(float x); [BhlCtor] void B(double x);", "two constructors of the same BHL arguments")]
+  [TestCase(", New = true", "[BhlCtor] void New();", "New = true is the constructor without arguments already")]
+  public void ACtorWhichCanNotBeOneIsAnError(string class_args, string members, string error)
+  {
+    var decls = "using UnityBHL;\nnamespace T.Decls { [BhlClass(typeof(T.Src.Hero)" + class_args + ")] interface Hero { " + members + " } }";
+    var e = Assert.Throws<GenException>(() => Generate(decls, HeroSrc));
+    Assert.That(e.Message, Does.Contain(error), e.Message);
+  }
+
   //NOTE: end to end: a [BhlAttr] struct becomes the declaration scripts compile against and the
   //      reader the host gets the same struct back from
   [Test]

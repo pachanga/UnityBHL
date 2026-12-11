@@ -5,10 +5,42 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.65.0] - 2026-12-11
+
+### Added
+- `[BhlCtor]` on a method of a `[BhlClass]` interface binds a constructor with arguments, bhl
+  `3.0.0-beta51`'s `new Unit("orc", 7)`. Without a body it is the native constructor of those
+  arguments, with one the object is made by the body - for a factory, a copy, a pool:
+
+  ```csharp
+  [BhlCtor] void New(string name, int hp);
+  [BhlCtor] static Game.Unit Clone(Game.Unit other) => other.Copy();
+  ```
+
+  The method's name means nothing and there may be several, told apart by their BHL arguments.
+  bhl runs a class's creator and then the constructor picked, so with a `[BhlCtor]` the creator only
+  makes the slot and the constructor makes the object: nothing is constructed twice, and a native
+  type without a parameterless constructor can be created from BHL at all, which it couldn't be.
+  `New = true` becomes the constructor without arguments, so `new Unit` and `{..}` keep working
+  beside the others
+
+  A parameter can't have a default - bhl's `DefineCtor` has nowhere to say how many are optional -
+  and an overload says the same. A class without a `[BhlCtor]` is generated exactly as before
+
+### Changed
+- the package now asks for bhl `3.0.0-beta51`, which is where constructors are. It comes with bhl's
+  own breaks since beta44: compiled files are of a new format (beta48, beta49), so everything
+  compiled before must be recompiled and an older runtime can't read the new files; and a script
+  method named like its class is a constructor now, or an error if it returns a value
+
+### Fixed
+- 0.64.0 asked for bhl `3.0.0-beta45`, which isn't a released version: bhl's releases around it
+  are beta44 and beta47, and attributes are in beta47
+
 ## [0.64.0] - 2026-12-10
 
 ### Added
-- `[BhlAttr]` on a struct declares a BHL attribute, bhl `3.0.0-beta45`'s `@name(args)` on a script's
+- `[BhlAttr]` on a struct declares a BHL attribute, bhl `3.0.0-beta47`'s `@name(args)` on a script's
   class, function, field and so on. It's named as the struct or after the name given, and its fields
   in the order written are the arguments:
 
@@ -29,8 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   could write; so is a field the generated reader couldn't assign, a private or a readonly one
 
 ### Changed
-- the package now asks for bhl `3.0.0-beta45`, which is where attributes are. Nothing of the package
-  itself uses them: bindings without a `[BhlAttr]` generate as before and still compile against beta43
+- the package now asks for bhl `3.0.0-beta45` (which isn't a released version, attributes are in
+  beta47 - corrected in 0.65.0). Nothing of the package itself uses them: bindings without a
+  `[BhlAttr]` generate as before and still compile against beta43
 
 ### Fixed
 - a new file with nothing but `[BhlEnum]` in it didn't make the editor regenerate the bindings until

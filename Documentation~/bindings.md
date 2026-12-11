@@ -90,6 +90,23 @@ numbers and enums (`long` and `ulong` are kept as bits), at most 4. The native t
 (`UnityEngine.Vector3`); when it's in them, each of its non-private instance fields must be such a property and
 writable, else it's an error: its value would be lost in the `Val`. A private field isn't seen, it's lost.
 
+Constructors, `new Unit("orc", 7)` in BHL (needs bhl `3.0.0-beta51`):
+
+```csharp
+[BhlClass(typeof(Game.Unit), New = true)]       // New = true: 'new Unit' and '{..}', the one without arguments
+interface Unit
+{
+  [BhlCtor] void New(string name, int hp);      // the native constructor of these arguments: new Game.Unit(name, hp)
+  [BhlCtor] void New(Game.UnitConf conf);       // an overload, the name means nothing
+  [BhlCtor] static Game.Unit Clone(Game.Unit other) => other.Copy();  // made by the body, for what isn't a constructor
+}
+```
+
+The native object is made once, by the constructor picked - `New = true` is then just the one without arguments, and
+a type without a parameterless constructor needs no `New` to have the others. Once a class has a `[BhlCtor]`, BHL
+refuses `new Unit` and `{..}` unless there is the one without arguments. A parameter can't have a default (declare
+an overload); two constructors differ by their BHL arguments, so `float` and `double` are the same one.
+
 An interface: `[BhlInterface(typeof(IWidget))] interface IWidget : IBase { void Update(); }`, its methods are
 called on the object as on the native interface.
 
@@ -166,7 +183,7 @@ or a return. Within one config a native type has one name.
 ## Attributes
 
 A `[BhlAttr]` struct declares an attribute scripts put on their own declarations, `@name(args)`, and is what
-the host reads it back into (needs bhl `3.0.0-beta45`):
+the host reads it back into (needs bhl `3.0.0-beta47`):
 
 ```csharp
 [BhlAttr] public struct export {}                       // @export

@@ -95,6 +95,13 @@ class Bag
   public int Count { get; }
 }
 
+class Hero
+{
+  public string Name;
+  public Hero(string name, int hp) { Name = name; }
+  public Hero(Hero other) { Name = other.Name; }
+}
+
 struct Vec
 {
   public float X { get; set; }

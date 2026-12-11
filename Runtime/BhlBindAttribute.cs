@@ -115,7 +115,7 @@ public class BhlEnumAttribute : Attribute
 //      [BhlAttr("ui.range")] struct Range { public float min, max; }
 //      The host reads it back from a symbol into the same struct, by the generated extension:
 //      if(field.TryGetAttr(out Range r)) ..
-//      Needs bhl 3.0.0-beta45
+//      Needs bhl 3.0.0-beta47
 [Conditional("UNITY_EDITOR")]
 [AttributeUsage(AttributeTargets.Struct)]
 public class BhlAttrAttribute : Attribute
@@ -192,6 +192,16 @@ public class BhlStoredAttribute : Attribute {}
 [Conditional("UNITY_EDITOR")]
 [AttributeUsage(AttributeTargets.Method)]
 public class BhlStaticAttribute : Attribute {}
+
+//NOTE: a [BhlClass] method which is a constructor of the class, 'new Unit("orc", 7)' in BHL. Its own name means
+//      nothing, and there may be several as long as their arguments differ:
+//      [BhlCtor] void New(string name, int hp);     - the native constructor of these arguments, new T(name, hp)
+//      [BhlCtor] static T Make(UnitConf conf) => .. - the object is made by the body, for what isn't a constructor
+//      Once there is one, BHL's 'new Unit' and '{..}' need the one without arguments: New = true is it, as before.
+//      A parameter can't have a default, an overload says the same. Needs bhl 3.0.0-beta51
+[Conditional("UNITY_EDITOR")]
+[AttributeUsage(AttributeTargets.Method)]
+public class BhlCtorAttribute : Attribute {}
 
 //NOTE: a [BhlClass] method bound as a static method of the class and also as the BHL operator overload 'op'
 //      ("==", "+", ..): both call the C# operator of its two arguments, it returns a value:

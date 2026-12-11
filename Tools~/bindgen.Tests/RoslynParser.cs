@@ -239,6 +239,7 @@ internal class RoslynParser : ICsParser
         var op = FindAttr(m.AttributeLists, "BhlOp");
         method.Op = op != null ? StringArg(op, 0) : null;
         method.IsStatic = HasAttr(m.AttributeLists, "BhlStatic") || op != null;
+        method.IsCtor = HasAttr(m.AttributeLists, "BhlCtor");
         method.HasBody = m.Body != null || m.ExpressionBody != null;
         if(method.HasBody && !m.Modifiers.Any(SyntaxKind.StaticKeyword))
           throw new GenException(Pos(m), $"a method with a body in '{i.Identifier.Text}' is expected static");
