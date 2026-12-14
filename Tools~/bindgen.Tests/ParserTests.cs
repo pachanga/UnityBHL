@@ -145,7 +145,7 @@ interface Thing
   //      declaration which can't have one is told, neither of which the shared fixtures can hold - they
   //      have to parse and generate. Returns everything generated - the codecs land in register.cs and the
   //      holders in the file of the declarations - and throws what the generator throws
-  static string Generate(string decls_src, string sources_src)
+  static string Generate(string decls_src, string sources_src, string conf_extra = "")
   {
     var dir = Path.Combine(Path.GetTempPath(), "bindgen_decls_" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(dir);
@@ -155,7 +155,7 @@ interface Thing
       File.WriteAllText(Path.Combine(dir, "Sources.cs"), sources_src);
       var conf_path = Path.Combine(dir, "bhl_bindgen.json");
       File.WriteAllText(conf_path,
-        "{ \"namespace\" : \"T.Bind\", \"register_class\" : \"T_Bindings\", \"sources\" : [ \"*.cs\" ], \"result_dir\" : \"out\" }");
+        "{ \"namespace\" : \"T.Bind\", \"register_class\" : \"T_Bindings\", \"sources\" : [ \"*.cs\" ], \"result_dir\" : \"out\"" + conf_extra + " }");
       var opts = new JsonSerializerOptions { IncludeFields = true, ReadCommentHandling = JsonCommentHandling.Skip };
       var confs = Config.LoadAll(conf_path, json => JsonSerializer.Deserialize<Config>(json, opts));
       foreach(var conf in confs)
@@ -208,6 +208,32 @@ interface Dial
     Assert.That(gen, Does.Not.Contain("v.area"), "the computed one is bound, but it isn't the value: " + gen);
     Assert.That(gen, Does.Not.Contain("_num2"), "a one property layout takes one slot");
     Assert.That(gen, Does.Not.Contain("ValHolder"), "it is kept in the Val, not beside it");
+  }
+
+  //NOTE: 'module' of the config: the bindings go to a native module of their own, a script imports it by the name;
+  //      registered as a straight-line call, which is all the BHL front reads of the output
+  [Test]
+  public void ModuleOfTheConfigIsWhereTheBindingsAreDefined()
+  {
+    var src = @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlClass(""geo.Dial"", typeof(T.Src.Dial), ValueType = ValueTypeEncoding.Auto)]
+interface Dial
+{
+  float r { get; set; }
+}
+}
+";
+    var gen = Generate(src, DialSrc, ", \"module\" : \"geo\"");
+    Assert.That(gen, Does.Contain("types.RegisterModule(new ModuleDeclared(\"geo\", \"\"));"), "the module is registered: " + gen);
+    Assert.That(gen, Does.Contain("types.FindRegisteredModule(\"geo\").ns.Nest(\"geo\").Define(cl);"), "the class is defined in it");
+    Assert.That(gen, Does.Not.Contain("types.ns.Nest(\"geo\")"), "and not in the global namespace");
+
+    var global = Generate(src, DialSrc);
+    Assert.That(global, Does.Contain("types.ns.Nest(\"geo\").Define(cl);"), "without 'module' it is global as before");
+    Assert.That(global, Does.Not.Contain("RegisterModule"));
   }
 
   //NOTE: marking nothing is what every declaration written before [BhlStored] does - it keeps being guessed

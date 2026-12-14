@@ -26,6 +26,9 @@ internal class Config
   //NOTE: the C# namespace of the declarations: one in a namespace under it is in the BHL namespace of the rest,
   //      [BhlClass(typeof(T))] interface Shape in <decls_namespace>.Geo is Geo.Shape; a name given explicitly is kept
   public string decls_namespace;
+  //NOTE: the native module the bindings are defined in instead of the global one: a script sees them once it has
+  //      'import "<module>"', as it does BHL's own "std". The module is registered by RegisterBegin(..)
+  public string module;
 #pragma warning restore CS0649
 
   //NOTE: the dir of the config, its paths are relative to it

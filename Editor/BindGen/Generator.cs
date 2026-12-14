@@ -57,6 +57,10 @@ internal class Generator
 
   static string ShortName(string name) => name.Substring(name.LastIndexOf('.') + 1);
 
+  //NOTE: where the symbols of the config being emitted are defined: the global namespace, or the one of its module
+  //      (found by its name each time: the BHL front reads the output as straight-line calls, without locals to pass)
+  string NsRoot => string.IsNullOrEmpty(cur.module) ? "types.ns" : $"types.FindRegisteredModule(\"{cur.module}\").ns";
+
   static string NsScope(string root, string name)
   {
     var parts = name.Split('.');
@@ -653,7 +657,7 @@ internal class Generator
     sb.Append("    , null\n");
     sb.Append("    #endif\n");
     sb.Append("    );\n");
-    sb.Append($"    {NsScope("types.ns", e.Name)}.Define(en);\n");
+    sb.Append($"    {NsScope(NsRoot, e.Name)}.Define(en);\n");
     foreach(var v in values)
       sb.Append($"    CheckEnumValue(en, \"{e.Name}\", \"{v.Name}\", {v.Value});\n");
     sb.Append("  }\n\n");
@@ -671,7 +675,7 @@ internal class Generator
         throw new GenException(f.Pos, $"attribute '{a.Name}': '{f.Name}' is a '{f.Type.Text}', an argument is a bool, a number, a string or an enum");
       args += ", " + TypeRefCode(t);
     }
-    sb.Append($"  {NsScope("types.ns", a.Name)}.Define(new AttrSymbol({OriginCode(a.Pos)}, \"{ShortName(a.Name)}\"{args}));\n\n");
+    sb.Append($"  {NsScope(NsRoot, a.Name)}.Define(new AttrSymbol({OriginCode(a.Pos)}, \"{ShortName(a.Name)}\"{args}));\n\n");
   }
 
   //NOTE: the attribute a script put on the symbol, read back into the struct declaring it. BHL keeps
@@ -1239,6 +1243,8 @@ internal class Generator
     //NOTE: as BHL_AutoBindings of metagen_bhl_bind: all RegisterBegin(..) go before all RegisterEnd(..),
     //      which set up the classes once all the types are defined
     sb.Append("public static void RegisterBegin(Types types)\n{\n");
+    if(!string.IsNullOrEmpty(cur.module))
+      sb.Append($"  types.RegisterModule(new ModuleDeclared(\"{cur.module}\", \"\"));\n");
     //NOTE: before the classes, a field or an argument of one may be an enum
     foreach(var e in enums)
       EmitEnum(sb, e);
@@ -1429,7 +1435,7 @@ internal class Generator
     foreach(var c in slice.Classes)
       EmitClass(sb, c);
     foreach(var f in slice.Funcs)
-      EmitFunc(sb, f, "fn_" + Id(f.Name), NsScope("types.ns", f.Name), f.Decl.CoroClass != null ? null : $"{f.Decl.Target}.{f.Decl.Name}", null, false);
+      EmitFunc(sb, f, "fn_" + Id(f.Name), NsScope(NsRoot, f.Name), f.Decl.CoroClass != null ? null : $"{f.Decl.Target}.{f.Decl.Name}", null, false);
     sb.Append("}\n\n}\n\n");
 
     //NOTE: the generated parts of the [BhlCoroutine] classes
@@ -1514,7 +1520,7 @@ internal class Generator
     //      gives, which a binding may choose to be something else
     if(c.Decl.Pooled())
       sb.Append($"    cl.default_init = zero_{name};\n");
-    sb.Append($"    {NsScope("types.ns", c.Decl.Name)}.Define(cl);\n\n");
+    sb.Append($"    {NsScope(NsRoot, c.Decl.Name)}.Define(cl);\n\n");
 
     foreach(var (f, t) in c.Fields)
     {
@@ -1649,7 +1655,7 @@ internal class Generator
     sb.Append($"      typeof({c.Self.Cs}),\n");
     sb.Append("      #else\n      null,\n      #endif\n");
     sb.Append("      funcs.ToArray()\n    );\n");
-    sb.Append($"    {NsScope("types.ns", c.Decl.Name)}.Define(ifs);\n");
+    sb.Append($"    {NsScope(NsRoot, c.Decl.Name)}.Define(ifs);\n");
     sb.Append("  }\n");
   }
 

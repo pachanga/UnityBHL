@@ -5,6 +5,21 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.66.0] - 2026-12-14
+
+### Added
+- `module` of `bhl_bindgen.json`: the bindings of the config are defined in a native module of that name instead
+  of the global one, so a script sees them only after `import "<module>"`, the way it gets BHL's own `std`:
+
+  ```json
+  { "namespace" : "Game.Reflect", "register_class" : "Reflect_Bindings", "module" : "reflect", .. }
+  ```
+
+  `RegisterBegin(..)` registers the module, nothing else changes for the project calling it. Bindings of other
+  configs keep naming the module's classes (a global function may take a `reflect.Type`): BHL looks a type up in
+  the registered modules too. A namespace is still what the names say (`"reflect.Type"`), the module doesn't add
+  one. A config without `module` generates exactly as before
+
 ## [0.65.0] - 2026-12-11
 
 ### Added
