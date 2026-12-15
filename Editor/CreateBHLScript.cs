@@ -114,8 +114,8 @@ namespace UnityBHL
     static string BuildComponentContent(string className)
     {
       return
-        "import \"unity\"\n\n" +
-        $"class {className} : unity.BHLComponent\n" +
+        "import \"unity:core\"\n\n" +
+        $"class {className} : unity.core.BHLComponent\n" +
         "{\n" +
         "  override func Update()\n" +
         "  {\n" +
@@ -157,7 +157,7 @@ namespace UnityBHL
     }
 #endif
 
-    //NOTE: a class extending unity.BHLComponent - ScriptBHL attaches these to GameObjects
+    //NOTE: a class extending unity.core.BHLComponent - ScriptBHL attaches these to GameObjects
     class DoCreateComponent : CreateFileAction
     {
       protected override void CreateFile(string pathName)

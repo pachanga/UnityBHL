@@ -10,16 +10,16 @@ GameObjects via `ScriptBHL`, with hot reload of edited `.bhl` files while in Pla
 
 ## BHLComponent (optional base class)
 
-`unity.BHLComponent` (part of the `unity` bindings module, no extra import/config needed)
+`unity.core.BHLComponent` (of the `unity:core` module this package registers, no extra config needed)
 declares an optional base class with `gameObject`/`transform` fields and virtual no-op
 `Awake`/`Update`/`OnDestroy` methods. Extending it isn't required - `ScriptBHL` detects these
 fields/methods by name either way - but it makes them IDE/LSP-discoverable and gives the
 lifecycle methods an explicit, overridable contract:
 
 ```bhl
-import "unity"
+import "unity:core"
 
-class MyScript : unity.BHLComponent
+class MyScript : unity.core.BHLComponent
 {
   override func Update() { ... }
 }

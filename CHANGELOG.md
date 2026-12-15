@@ -5,6 +5,15 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.68.0] - 2026-12-15
+
+### Changed
+- **Breaking:** the module of the package's own bindings is `unity:core` and its namespace `unity.core`, it was
+  `unity`: `import "unity:core"`, `unity.core.BHLComponent`, `unity.core.Vector3`. A script with `using unity.core`
+  names them as before without the prefix. The script the editor creates (`Assets > Create > BHL > Component`) is written this way
+- `module` of `bhl_bindgen.json`: the name to give it is a provider and a module with a colon between
+  (`dotnet:reflect`, as `std:io` and `unity:core`), 0.67.0 said `bind:reflect`
+
 ## [0.67.0] - 2026-12-15
 
 ### Changed
