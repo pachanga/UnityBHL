@@ -5,6 +5,14 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.67.0] - 2026-12-15
+
+### Changed
+- Needs bhl `3.0.0-beta53`: its `std.bind` is `std.symbols`, which `BHLComponent` is declared with, and its
+  native modules are named with a colon (`import "std:io"`)
+- `module` of `bhl_bindgen.json` is to be named the same way, with a prefix and a colon: `"module" : "bind:reflect"`,
+  `import "bind:reflect"`. The colon tells a native module from a script file in an import. Nothing checks it
+
 ## [0.66.0] - 2026-12-14
 
 ### Added

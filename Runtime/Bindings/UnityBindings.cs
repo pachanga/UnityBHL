@@ -261,13 +261,13 @@ namespace UnityBHL
       //NOTE: optional base class for ScriptBHL classes - Awake/Update/OnDestroy are virtual
       //      no-op stubs, override only what you need; ScriptBHL's own duck-typed field/method
       //      detection also works without extending this, so it's not required
-      var component = std.bind.NewClassSymbolScript(module, "BHLComponent");
+      var component = std.symbols.NewClassSymbolScript(module, "BHLComponent");
       ns.Define(component);
       component.Define(new FieldSymbolScript(new Origin(), "gameObject", gameObject));
       component.Define(new FieldSymbolScript(new Origin(), "transform", transform));
-      std.bind.DefineVirtualMethod(component, "Awake", Types.Void);
-      std.bind.DefineVirtualMethod(component, "Update", Types.Void);
-      std.bind.DefineVirtualMethod(component, "OnDestroy", Types.Void);
+      std.symbols.DefineVirtualMethod(component, "Awake", Types.Void);
+      std.symbols.DefineVirtualMethod(component, "Update", Types.Void);
+      std.symbols.DefineVirtualMethod(component, "OnDestroy", Types.Void);
       component.Setup();
 
       //NOTE: the three log functions, declared one by one rather than by a helper taking the
