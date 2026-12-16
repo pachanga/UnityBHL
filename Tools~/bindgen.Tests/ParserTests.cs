@@ -226,9 +226,9 @@ interface Dial
 }
 }
 ";
-    var gen = Generate(src, DialSrc, ", \"module\" : \"geo\"");
-    Assert.That(gen, Does.Contain("types.RegisterModule(new ModuleDeclared(\"geo\", \"\"));"), "the module is registered: " + gen);
-    Assert.That(gen, Does.Contain("types.FindRegisteredModule(\"geo\").ns.Nest(\"geo\").Define(cl);"), "the class is defined in it");
+    var gen = Generate(src, DialSrc, ", \"module\" : \":geo\"");
+    Assert.That(gen, Does.Contain("types.RegisterModule(new ModuleDeclared(\":geo\", \"\"));"), "the module is registered: " + gen);
+    Assert.That(gen, Does.Contain("types.FindRegisteredModule(\":geo\").ns.Nest(\"geo\").Define(cl);"), "the class is defined in it");
     Assert.That(gen, Does.Not.Contain("types.ns.Nest(\"geo\")"), "and not in the global namespace");
 
     var global = Generate(src, DialSrc);

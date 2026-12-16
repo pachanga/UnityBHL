@@ -200,7 +200,8 @@ namespace UnityBHL
         //      synced in explicitly, or imports resolving against the VM never find it
         foreach(var (name, _) in loader.RequiredBindings)
         {
-          var decl = _vm.types.FindRegisteredModule(name);
+          //NOTE: bindings named "unity" register the native module ":unity"
+          var decl = _vm.types.FindRegisteredModule(":" + name);
           if(decl != null)
             _vm.RegisterModule(decl);
         }

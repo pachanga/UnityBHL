@@ -27,7 +27,7 @@ internal class Config
   //      [BhlClass(typeof(T))] interface Shape in <decls_namespace>.Geo is Geo.Shape; a name given explicitly is kept
   public string decls_namespace;
   //NOTE: the native module the bindings are defined in instead of the global one: a script sees them once it has
-  //      'import "<module>"', as it does BHL's own "std". The module is registered by RegisterBegin(..)
+  //      'import "<module>"', as it does BHL's own ":std"; the name starts with a colon (":bitgames:reflect"). The module is registered by RegisterBegin(..)
   public string module;
 #pragma warning restore CS0649
 

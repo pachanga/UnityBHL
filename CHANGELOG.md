@@ -5,6 +5,21 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.69.0] - 2026-12-16
+
+### Changed
+- **Breaking:** needs bhl `3.0.0-beta54`, where the name of a native module starts with a colon. The module of the
+  package's own bindings is `:unity` and its namespace `unity` again: `import ":unity"`, `unity.BHLComponent`,
+  `unity.Vector3`. It was `unity:core` / `unity.core` in 0.68.0 and `unity` before it, so a script written for 0.67.0
+  changes its import only
+- `module` of `bhl_bindgen.json` is named the same way, a colon, a vendor and the module: `":bitgames:reflect"`. bhl
+  refuses to register a module named without the colon
+
+### Fixed
+- A `ScriptBHL` project's native module registered after the VM was made (bindings resolved from the bytecode) didn't
+  reach the VM since 0.68.0: it was looked up by the name of the bindings (`unity`), which the module (`unity:core`)
+  no longer had. The module of bindings `unity` is `:unity`
+
 ## [0.68.0] - 2026-12-15
 
 ### Changed

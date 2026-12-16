@@ -9,7 +9,7 @@ namespace UnityBHL
 {
 
 #if !BHL_FRONT
-  //NOTE: one handle per type the "unity:core" module declares - the symbol can't be a static, a
+  //NOTE: one handle per type the ":unity" module declares - the symbol can't be a static, a
   //      compile, the VM and the Class picker each have their own Types. Guarded since the
   //      reader parses every method body here and rejects `return` anywhere
   public struct TypeVector3
@@ -67,7 +67,7 @@ namespace UnityBHL
   }
 #endif
 
-  //NOTE: registers a "unity:core" module - BHL scripts `import "unity:core"`, the namespace is unity.core.
+  //NOTE: registers a ":unity" module - BHL scripts `import ":unity"`, the namespace is unity.
   //      The file is also read as a declarations source by bhl's CsSourceBindings (bhl.proj's
   //      `bindings`), so the LSP and the CLI - which never load the Unity assembly - can resolve
   //      that import. They parse it with BHL_FRONT defined and interpret Register() alone, and only
@@ -85,8 +85,8 @@ namespace UnityBHL
 
     public void Register(Types types)
     {
-      var module = new ModuleDeclared("unity:core");
-      var ns = module.ns.Nest("unity").Nest("core");
+      var module = new ModuleDeclared(":unity");
+      var ns = module.ns.Nest("unity");
 
       var vec3 = new ClassSymbolNative(new Origin(), "Vector3"
 #if !BHL_FRONT
