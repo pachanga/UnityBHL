@@ -108,12 +108,11 @@ namespace UnityBHL
       _updateFiber = null;
       ResolveLifecycleMethods(vm);
 
-      //NOTE: opt-in - only set if the class itself declares a matching field, mirroring
-      //      Unity's own MonoBehaviour.gameObject/.transform rather than forcing every
-      //      lifecycle method's signature to carry them
-      //NOTE: the symbols belong to this VM's Types, not to a static - see UnityBindings' Type* tags
-      TrySetNativeField(vm, "gameObject", TypeGameObject.Get(vm.types), UnityBindings.NewGameObject(vm.types, gameObject));
-      TrySetNativeField(vm, "transform", TypeTransform.Get(vm.types), UnityBindings.NewTransform(vm.types, transform));
+      //NOTE: opt-in - only set if the class has the field, unitybhl.Component does
+      if(_instance.type is ClassSymbol cls
+        && cls.Resolve(UnityBindings.HOST_FIELD) is FieldSymbol fs
+        && fs.type.Get() == bhl.Types.Any)
+        vm.SetFieldValue(ref _instance, UnityBindings.HOST_FIELD, Val.NewObj(this, bhl.Types.Any));
 
       foreach(var fv in FieldValues)
         fv.ApplyTo(vm, ref _instance, this);
@@ -123,12 +122,15 @@ namespace UnityBHL
       CallLifecycleMethod(vm, _awakeMethod);
     }
 
-    void TrySetNativeField(VM vm, string field_name, ClassSymbolNative expected_type, Val value)
+    //NOTE: the ScriptBHL a script component is attached to: this is how bindings get from an
+    //      instance a script passes them to its GameObject, the package itself has no types
+    //      of Unity for that. False for a value which is not such an instance
+    public static bool TryGetHost(VM vm, Val instance, out ScriptBHL host)
     {
-      if(_instance.type is ClassSymbol cls
-        && cls.Resolve(field_name) is FieldSymbol fs
-        && fs.type.Get() == expected_type)
-        vm.SetFieldValue(ref _instance, field_name, value);
+      host = null;
+      if(instance.type is ClassSymbol cls && cls.Resolve(UnityBindings.HOST_FIELD) is FieldSymbol)
+        host = vm.GetFieldValue(instance, UnityBindings.HOST_FIELD).obj as ScriptBHL;
+      return host != null;
     }
 
     void Update()

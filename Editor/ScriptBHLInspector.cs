@@ -34,7 +34,7 @@ namespace UnityBHL
 
     //NOTE: type-to-search + autocomplete dropdown, same selector style as
     //      BHLModuleBrowser.DrawFuncField - but sourced from ClassIntrospection
-    //      (compiled, BHLComponent-filtered) rather than a raw text/regex scan, and
+    //      (compiled, unitybhl.Component-filtered) rather than a raw text/regex scan, and
     //      search text is kept separate from the committed ModuleName/ClassName rather
     //      than driving them directly: class names aren't unique across modules, so
     //      typing a full name alone is ambiguous - only picking a concrete (module,

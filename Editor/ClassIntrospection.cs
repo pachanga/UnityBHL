@@ -82,8 +82,8 @@ namespace UnityBHL
       return modules;
     }
 
-    //NOTE: only classes extending unity.BHLComponent are offered - that's what ScriptBHL
-    //      actually instantiates and drives (Awake/Update/OnDestroy, gameObject/transform)
+    //NOTE: only classes extending unitybhl.Component are offered - that's what ScriptBHL
+    //      actually instantiates and drives (Awake/Update/OnDestroy, the host field)
     public static List<string> GetClasses(string module_name)
     {
       if(string.IsNullOrEmpty(module_name))
@@ -192,7 +192,7 @@ namespace UnityBHL
         if(_cachedDecls.TryGetValue(name, out var cached))
           return cached;
 
-        //NOTE: a native binding module (e.g. ":unity") isn't in the compiled bundle - check
+        //NOTE: a native binding module (e.g. ":unitybhl") isn't in the compiled bundle - check
         //      _cachedTypes first, same as the compiler/VM both do
         ModuleDeclared d = _cachedTypes.FindRegisteredModule(name);
         if(d == null)
@@ -229,18 +229,18 @@ namespace UnityBHL
     {
       foreach(var sym in ns.members)
       {
-        if(sym is ClassSymbolScript cls && InheritsBHLComponent(cls))
+        if(sym is ClassSymbolScript cls && InheritsComponent(cls))
           classes.Add(prefix + cls.name);
         else if(sym is Namespace nested)
           CollectClasses(nested, prefix + nested.name + ".", classes);
       }
     }
 
-    static bool InheritsBHLComponent(ClassSymbolScript cls)
+    static bool InheritsComponent(ClassSymbolScript cls)
     {
       for(var c = cls.super_class; c != null; c = c.super_class)
-        //NOTE: Find, not Get - the project may have no ":unity" binding at all
-        if(c == _cachedTypes.FindIndexedType<TypeBHLComponent>())
+        //NOTE: Find, not Get - the project may have no ":unitybhl" binding at all
+        if(c == _cachedTypes.FindIndexedType<TypeComponent>())
           return true;
       return false;
     }

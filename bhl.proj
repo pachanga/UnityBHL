@@ -1,7 +1,7 @@
 {
   "bindings" : [
     {
-      "name" : "unity",
+      "name" : "unitybhl",
       "sources" : ["./Runtime/Bindings/UnityBindings.cs"]
     }
   ]

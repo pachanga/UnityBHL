@@ -8,22 +8,62 @@ GameObjects via `ScriptBHL`, with hot reload of edited `.bhl` files while in Pla
 - Unity 2021.3+
 - The `com.bitgames.bhl` package (BHL core)
 
-## BHLComponent (optional base class)
+## unitybhl.Component (optional base class)
 
-`unity.BHLComponent` (of the `:unity` module this package registers, no extra config needed)
-declares an optional base class with `gameObject`/`transform` fields and virtual no-op
-`Awake`/`Update`/`OnDestroy` methods. Extending it isn't required - `ScriptBHL` detects these
-fields/methods by name either way - but it makes them IDE/LSP-discoverable and gives the
-lifecycle methods an explicit, overridable contract:
+`unitybhl.Component` (of the `:unitybhl` module this package registers, no extra config needed)
+declares an optional base class with virtual no-op `Awake`/`Update`/`OnDestroy` methods. Extending
+it isn't required - `ScriptBHL` detects the methods by name either way - but it makes them
+IDE/LSP-discoverable and gives the lifecycle methods an explicit, overridable contract:
 
 ```bhl
-import ":unity"
+import ":unitybhl"
 
-class MyScript : unity.BHLComponent
+class MyScript : unitybhl.Component
 {
   override func Update() { ... }
 }
 ```
+
+The module has nothing else: no `GameObject`, `Transform` or `Vector3`. The types of Unity come
+from the bindings of the project or of a package of Unity bindings, each type declared in one
+place with all its members. What connects them to a script component is its `host` field, the
+`ScriptBHL` it is attached to, opaque to a script and read by bindings:
+
+```csharp
+// a binding taking a script component, e.g. 'GameObject GameObjectOf(unitybhl.Component c)'
+if(ScriptBHL.TryGetHost(vm, instance, out var host))
+  go = host.gameObject;
+```
+
+A `Vector3` field of a script class is set from the inspector once such bindings tell the package
+what their vector type is, when they register:
+
+```csharp
+types.IndexType<TypeVector3>(my_vector3_symbol);
+FieldValue.Vector3ToVal = (types, v) => /* a Val of that type */;
+```
+
+## The `@startup` attribute
+
+A function tagged `@startup`, in any script, is called by the game once it has started - a place
+for the fixes delivered with the scripts. The attribute is declared by the package: the project
+includes the package's `bhl.proj` in its own (`"includes" : ["<path>/unitybhl/bhl.proj"]`) and
+calls the functions when it is ready, with whatever they are to take:
+
+```csharp
+var args = new StackList<Val>(Types_IFactory.ToVal(factory));
+if(!vm.TryExecuteStartupFuncs(args, error => Debug.LogError(error)))
+  Debug.LogError("the scripts are compiled by bhl older than v3.0.0-beta55");
+```
+
+```bhl
+@startup
+func FixSomething(IFactory factory) { ... }
+```
+
+A function which can't take the arguments is not called and reported through the callback.
+`vm.TryFindFuncsWithAttr(name, funcs)` and `vm.TryExecuteFuncsWithAttr(name, args, on_error)` do the
+same for any attribute. Needs bhl v3.0.0-beta56.
 
 ## BhlTask
 

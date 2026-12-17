@@ -5,6 +5,39 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.70.0] - 2026-12-17
+
+### Added
+- `@startup`: a function a script tags with it is called by the game once it has started. The package's bindings
+  declare the attribute, in the global namespace, so it needs no import: the project includes the package's
+  `bhl.proj` in its own and calls `vm.TryExecuteStartupFuncs(args, on_error)` when it is ready. A function which
+  can't take the arguments is not called and reported. A project which declared `startup` itself drops that
+  declaration
+- `vm.TryFindFuncsWithAttr(attr_name, funcs)` and `vm.TryExecuteFuncsWithAttr(attr_name, args, on_error)`
+  (`Runtime/VMAttrs.cs`): the same for any attribute, the functions are found by bhl's index of attributes, only
+  the modules having them are loaded. False when the scripts are compiled by bhl older than `3.0.0-beta55`
+- `ScriptBHL.TryGetHost(vm, instance, out host)`: the `ScriptBHL` a script component is attached to, by its `host`
+  field. This is how bindings get from a component a script passes them to its `GameObject`
+- `FieldValue.Vector3ToVal` and the tag `TypeVector3`: the bindings having a type for `Vector3` set them, a script
+  field of that type is then set from the inspector
+
+### Changed
+- **Breaking:** needs bhl `3.0.0-beta56`
+- **Breaking:** the module of the package's own bindings is `:unitybhl` and its namespace `unitybhl`, they were
+  `:unity` and `unity`; the bindings are named `unitybhl` too (`bhl.proj`, `[BhlBinding]`). `:unity` is left to the
+  packages of Unity bindings
+- **Breaking:** the base class of a script component is `unitybhl.Component`, it was `unity.BHLComponent`. It has
+  `Awake`, `Update`, `OnDestroy` and the field `host` (`any`), the fields `gameObject` and `transform` are gone
+  and `ScriptBHL` no longer sets fields named so. The script the editor creates is written this way
+
+### Removed
+- **Breaking:** `Vector3`, `Quaternion`, `Transform`, `Rigidbody`, `GameObject` and `Log`, `LogWarning`, `LogError`
+  of the module, with their C# side (`TypeQuaternion`, `TypeTransform`, `TypeRigidbody`, `TypeGameObject`,
+  `UnityBindings.New*`, `NativeStructCodec`). The package attaches scripts to the engine and declares no types of
+  Unity: those come from the bindings of the project or of a package of Unity bindings, each type declared in one
+  place with all its members. A `Vector3` value set in the inspector is kept in the scene and not applied, with a
+  warning, until `FieldValue.Vector3ToVal` is set
+
 ## [0.69.0] - 2026-12-16
 
 ### Changed
