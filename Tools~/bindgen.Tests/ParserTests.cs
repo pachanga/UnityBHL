@@ -172,6 +172,47 @@ interface Thing
     }
   }
 
+  [Test]
+  public void EntryClassRegistersTheConfigAfterTheOnesItIncludes()
+  {
+    var dir = Path.Combine(Path.GetTempPath(), "bindgen_entry_" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(Path.Combine(dir, "pkg"));
+    try
+    {
+      File.WriteAllText(Path.Combine(dir, "pkg", "bhl_bindgen.json"),
+        "{ \"namespace\" : \"Pkg.Bind\", \"register_class\" : \"Pkg_Bindings\", \"result_dir\" : \"out\", \"entry_class\" : \"Ignored\" }");
+      var conf_path = Path.Combine(dir, "bhl_bindgen.json");
+      File.WriteAllText(conf_path,
+        "{ \"namespace\" : \"T.Bind\", \"register_class\" : \"T_Bindings\", \"result_dir\" : \"out\", " +
+        "\"entry_class\" : \"T_Entry\", \"includes\" : [ \"pkg/bhl_bindgen.json\" ] }");
+      var opts = new JsonSerializerOptions { IncludeFields = true, ReadCommentHandling = JsonCommentHandling.Skip };
+      var confs = Config.LoadAll(conf_path, json => JsonSerializer.Deserialize<Config>(json, opts));
+      new Generator(confs, new HandParser(confs.Last().defines)).Run();
+
+      Assert.That(File.Exists(Path.Combine(dir, "pkg", "out", Generator.EntryFile)), Is.False);
+      var entry = File.ReadAllText(Path.Combine(dir, "out", Generator.EntryFile));
+      Assert.That(entry, Does.Contain("namespace T.Bind {"));
+      Assert.That(entry, Does.Contain("public class T_Entry : IUserBindings"));
+      Assert.That(entry, Does.Contain(
+        "    Pkg.Bind.Pkg_Bindings.RegisterBegin(types);\n" +
+        "    T.Bind.T_Bindings.RegisterBegin(types);\n" +
+        "\n" +
+        "    Pkg.Bind.Pkg_Bindings.RegisterEnd(types);\n" +
+        "    T.Bind.T_Bindings.RegisterEnd(types);\n"));
+
+      //no entry without the field, a stale one is removed
+      File.WriteAllText(conf_path,
+        "{ \"namespace\" : \"T.Bind\", \"register_class\" : \"T_Bindings\", \"result_dir\" : \"out\", \"includes\" : [ \"pkg/bhl_bindgen.json\" ] }");
+      confs = Config.LoadAll(conf_path, json => JsonSerializer.Deserialize<Config>(json, opts));
+      new Generator(confs, new HandParser(confs.Last().defines)).Run();
+      Assert.That(File.Exists(Path.Combine(dir, "out", Generator.EntryFile)), Is.False);
+    }
+    finally
+    {
+      Directory.Delete(dir, true);
+    }
+  }
+
   const string DialSrc = @"
 namespace T.Src
 {

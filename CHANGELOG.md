@@ -5,6 +5,17 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.71.0] - 2026-12-18
+
+### Added
+- `entry_class` of `bhl_bindgen.json`: bindgen writes `entry.cs` with an `IUserBindings` class of that name for the
+  config it is run on, its `Register(types)` calls `RegisterBegin` then `RegisterEnd` of every config it includes and
+  of the config itself, so the hand written `register.cs` of a project isn't needed (delete it: two entries among the
+  bindings sources is an error of the BHL compiler). Only the root config's field counts
+- The order is the included configs first. A project which registered its own bindings before a package's may get
+  `class 'X' doesn't implement interface 'I' method ..`: the check was skipped before, the interface of the package
+  had no methods yet when the class was set up. Declare the method on the class
+
 ## [0.70.0] - 2026-12-17
 
 ### Added

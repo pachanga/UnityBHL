@@ -89,6 +89,7 @@ are in `Runtime/BhlBindAttribute.cs`.
 | `sources` | globs of the C# sources, `!` excludes (e.g. the generated code); the declarations are found in them too |
 | `result_dir` | where the bindings are written |
 | `namespace`, `register_class` | the namespace and the class of the output, the project registers it |
+| `entry_class` | optional: the `IUserBindings` class generated into `entry.cs`, it registers the config and the ones it includes |
 | `imports` | the `using`s of the output |
 | `custom_rw` | the value types kept in `Val` by the project's `Val.Encode` / `Decode` |
 | `decls_namespace` | the C# namespace of the declarations, see «Namespaces» |

@@ -29,6 +29,9 @@ internal class Config
   //NOTE: the native module the bindings are defined in instead of the global one: a script sees them once it has
   //      'import "<module>"', as it does BHL's own ":std"; the name starts with a colon (":bitgames:reflect"). The module is registered by RegisterBegin(..)
   public string module;
+  //NOTE: the IUserBindings class generated for the config bindgen is run on: its Register(..) calls
+  //      RegisterBegin(..) / RegisterEnd(..) of the config and of the ones it includes; none without it
+  public string entry_class;
 #pragma warning restore CS0649
 
   //NOTE: the dir of the config, its paths are relative to it
