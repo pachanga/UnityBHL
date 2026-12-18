@@ -5,6 +5,13 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.71.1] - 2026-12-18
+
+### Fixed
+- `entry.cs` was deleted by a Unity editor which still had the generator of 0.70.0 loaded, as a stale file of its
+  own: the project didn't compile without the entry, so the new generator was never loaded. The file has a header of
+  its own now, which an older generator leaves alone. Generate it outside of the editor first (the `bhl_bindgen` task)
+
 ## [0.71.0] - 2026-12-18
 
 ### Added

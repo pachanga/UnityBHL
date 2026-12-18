@@ -191,6 +191,7 @@ interface Thing
 
       Assert.That(File.Exists(Path.Combine(dir, "pkg", "out", Generator.EntryFile)), Is.False);
       var entry = File.ReadAllText(Path.Combine(dir, "out", Generator.EntryFile));
+      Assert.That(entry.Split('\n')[0], Is.EqualTo(Generator.EntryHeader).And.Not.EqualTo(Generator.Header));
       Assert.That(entry, Does.Contain("namespace T.Bind {"));
       Assert.That(entry, Does.Contain("public class T_Entry : IUserBindings"));
       Assert.That(entry, Does.Contain(
