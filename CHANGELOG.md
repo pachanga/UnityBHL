@@ -5,6 +5,16 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.73.0] - 2026-12-19
+
+### Removed
+- The package no longer uses the named bindings of BHL (`BindingsRegistry`, the required bindings of a compiled
+  file), which BHL drops in v3.0.0-beta57: `BHL.SetBytecode` only attaches the bytecode, the default VM
+  (`DefaultVMCreator`) has the package's own bindings and nothing found by reflection. A project with bindings of
+  its own passes them with its `IVMCreator`.
+- `TypeVector3` and the `Vector3` fields of a script class in the inspector of `ScriptBHL` (`FieldType.Vector3`,
+  `FieldValue.Vector3Value`, `FieldValue.Vector3ToVal`): the package has no type of Unity of its own.
+
 ## [0.72.0] - 2026-12-19
 
 ### Changed

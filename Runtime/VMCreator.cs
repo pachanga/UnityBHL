@@ -14,10 +14,15 @@ namespace UnityBHL
     VM MakeVM();
   }
 
-  //NOTE: no bindings yet - bytecode isn't known here; see BHL.AttachBytecode
+  //NOTE: the package's own bindings only; the bytecode is attached later, see BHL.AttachBytecode
   public class DefaultVMCreator : IVMCreator
   {
-    public VM MakeVM() => new VM();
+    public VM MakeVM()
+    {
+      var types = new bhl.Types();
+      UnityBindings.Register(types);
+      return new VM(types);
+    }
   }
 
   //NOTE: decouples the bytecode source from VM construction - point this at a CDN/patch system instead of Resources

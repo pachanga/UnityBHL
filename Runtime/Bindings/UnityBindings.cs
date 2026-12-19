@@ -17,11 +17,6 @@ namespace UnityBHL
       return (ClassSymbolScript)t.GetIndexedType<TypeComponent>();
     }
   }
-
-  //NOTE: a project's bindings index their Vector3 type under it for the inspector of ScriptBHL
-  public struct TypeVector3
-  {
-  }
 #endif
 
   //NOTE: the ":unitybhl" module; also read as a source by bhl (BHL_FRONT): straight-line code only

@@ -16,8 +16,6 @@ namespace UnityBHL
   {
     static VM _vm;
     static byte[] _lastBytecode;
-    //NOTE: guards AttachBytecode's one-time EnsureRequiredBindings call
-    static bool _bindingsResolved;
 
     //NOTE: wrapped in VMTracker so the singleton shows up in the Control Panel by default
     static IVMFactory _factory = new VMFactory(new VMTracker(new DefaultVMCreator(), "BHL.VM"));
@@ -70,7 +68,6 @@ namespace UnityBHL
     {
       StopAllDebugServers();
       _vm = null;
-      _bindingsResolved = false;
 #if !UNITY_EDITOR
       //NOTE: Editor-only exclusion - EnsureVM() relies on _lastBytecode surviving
       //      Cleanup() there, either directly (domain reload off) or via
@@ -184,32 +181,9 @@ namespace UnityBHL
       AttachBytecode(bytes);
     }
 
-    //NOTE: version checks whatever the Types already carries and asks BindingsRegistry only for the
-    //      rest, per the bytecode's own required-bindings metadata, once per VM lifetime. A host which
-    //      registered its bindings itself (Types.RegisterBindings) never triggers the registry's scan
     static void AttachBytecode(byte[] bytes)
     {
-      var loader = new ModuleLoader(_vm.types, new MemoryStream(bytes));
-
-      if(!_bindingsResolved)
-      {
-        BindingsRegistry.EnsureRequiredBindings(_vm.types, loader);
-
-        //NOTE: the VM's own module registry only mirrors types.modules once, at
-        //      construction time - anything EnsureRequiredBindings just added has to be
-        //      synced in explicitly, or imports resolving against the VM never find it
-        foreach(var (name, _) in loader.RequiredBindings)
-        {
-          //NOTE: bindings named "unitybhl" register the native module ":unitybhl"
-          var decl = _vm.types.FindRegisteredModule(":" + name);
-          if(decl != null)
-            _vm.RegisterModule(decl);
-        }
-
-        _bindingsResolved = true;
-      }
-
-      _vm.Loader = loader;
+      _vm.Loader = new ModuleLoader(_vm.types, new MemoryStream(bytes));
     }
 
     //NOTE: for a Player build with no Editor driver; defaults to Resources/bhl (NO_UNITY

@@ -251,7 +251,6 @@ namespace UnityBHL
         FieldType.Float => nameof(FieldValue.FloatValue),
         FieldType.Bool => nameof(FieldValue.BoolValue),
         FieldType.String => nameof(FieldValue.StringValue),
-        FieldType.Vector3 => nameof(FieldValue.Vector3Value),
         _ => null,
       };
 

@@ -35,14 +35,6 @@ if(ScriptBHL.TryGetHost(vm, instance, out var host))
   go = host.gameObject;
 ```
 
-A `Vector3` field of a script class is set from the inspector once such bindings tell the package
-what their vector type is, when they register:
-
-```csharp
-types.IndexType<TypeVector3>(my_vector3_symbol);
-FieldValue.Vector3ToVal = (types, v) => /* a Val of that type */;
-```
-
 ## The `@startup` attribute
 
 A function tagged `@startup`, in any script, is called by the game once it has started - a place

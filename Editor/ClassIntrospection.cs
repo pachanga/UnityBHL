@@ -251,7 +251,6 @@ namespace UnityBHL
       if(t == Types.Float) return FieldType.Float;
       if(t == Types.Bool) return FieldType.Bool;
       if(t == Types.String) return FieldType.String;
-      if(t == _cachedTypes.FindIndexedType<TypeVector3>()) return FieldType.Vector3;
       return null;
     }
   }
