@@ -10,15 +10,21 @@ namespace UnityBHL
 
   static class Loaders
   {
-    //NOTE: BHL prints the warning to stderr, which Unity doesn't show
+    //NOTE: BHL's own warning goes to stderr, which Unity doesn't show: asked to throw, then
+    //      loaded again as is; another error is thrown by the second load too
     public static ModuleLoader Make(bhl.Types types, Stream stream)
     {
-      var loader = new ModuleLoader(types, stream);
 #if !NO_UNITY
-      if(loader.NativesMismatch != null)
-        Debug.LogWarning("[BHL] " + loader.NativesMismatch);
+      try
+      {
+        return new ModuleLoader(types, stream, strict_natives: true);
+      }
+      catch(Exception e)
+      {
+        Debug.LogWarning("[BHL] " + e.Message);
+      }
 #endif
-      return loader;
+      return new ModuleLoader(types, stream);
     }
   }
 

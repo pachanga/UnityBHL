@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - A warning in the console when the bytecode was compiled against other native bindings than the registered ones
-  (`ModuleLoader.NativesMismatch` of BHL v3.0.0-beta58, which the package now needs): native calls of such
+  (the natives fingerprint of BHL v3.0.0-beta58, which the package now needs): native calls of such
   scripts may land on other functions.
 
 ### Removed
