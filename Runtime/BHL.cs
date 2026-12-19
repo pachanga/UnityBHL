@@ -183,7 +183,7 @@ namespace UnityBHL
 
     static void AttachBytecode(byte[] bytes)
     {
-      _vm.Loader = new ModuleLoader(_vm.types, new MemoryStream(bytes));
+      _vm.Loader = Loaders.Make(_vm.types, new MemoryStream(bytes));
     }
 
     //NOTE: for a Player build with no Editor driver; defaults to Resources/bhl (NO_UNITY
@@ -216,7 +216,7 @@ namespace UnityBHL
         return;
 
       _lastBytecode = fresh_bytecode;
-      _vm.Loader = new ModuleLoader(_vm.types, new MemoryStream(fresh_bytecode));
+      _vm.Loader = Loaders.Make(_vm.types, new MemoryStream(fresh_bytecode));
 
       foreach(var module_name in module_names)
       {

@@ -12,7 +12,7 @@
     "bhl"
   ],
   "dependencies": {
-    "com.bitgames.bhl": "3.0.0-beta56",
+    "com.bitgames.bhl": "3.0.0-beta58",
     "com.unity.nuget.newtonsoft-json": "3.2.1"
   }
 }

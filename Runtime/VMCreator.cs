@@ -8,6 +8,20 @@ using bhl;
 namespace UnityBHL
 {
 
+  static class Loaders
+  {
+    //NOTE: BHL prints the warning to stderr, which Unity doesn't show
+    public static ModuleLoader Make(bhl.Types types, Stream stream)
+    {
+      var loader = new ModuleLoader(types, stream);
+#if !NO_UNITY
+      if(loader.NativesMismatch != null)
+        Debug.LogWarning("[BHL] " + loader.NativesMismatch);
+#endif
+      return loader;
+    }
+  }
+
   //NOTE: injectable so a game can plug in its own bindings instead of self-registered ones
   public interface IVMCreator
   {
@@ -86,7 +100,7 @@ namespace UnityBHL
           UnityBindings.Register(_types);
       }
 
-      return new VM(_types, new ModuleLoader(_types, Bundle.Stream));
+      return new VM(_types, Loaders.Make(_types, Bundle.Stream));
     }
   }
 
