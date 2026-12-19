@@ -8,7 +8,7 @@ A cheat sheet. The generator is `Tools~/bindgen` (the editor runs it too), the a
 | Field | What |
 |---|---|
 | `namespace`, `register_class` | the C# namespace and class of the output: the project calls `RegisterBegin(types)` / `RegisterEnd(types)` |
-| `entry_class` | optional: `entry.cs` with an `IUserBindings` class of that name is generated for the config bindgen is run on, its `Register(types)` calls `RegisterBegin` / `RegisterEnd` of the config and of every config it includes (those first), so the project has no registration code of its own |
+| `entry_class` | optional: `entry.cs` with an `IUserBindings` class of that name is generated for the config bindgen is run on, its `Register(types)` calls `RegisterBegin` / `RegisterEnd` of the package's own `UnityBindings` (`:unitybhl`), of every config it includes and of the config (in that order), so the project has no registration code of its own; a hand-written entry makes the `UnityBindings` calls itself |
 | `sources` | `dir/*.cs`, `dir/**/*.cs`; `!glob` excludes (the generated code) |
 | `result_dir` | where it's written (gitignored); `register.cs` starts with `//dep:` lines, what it's made of |
 | `imports` | the `using`s of the output |

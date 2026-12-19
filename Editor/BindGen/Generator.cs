@@ -1445,9 +1445,12 @@ internal class Generator
     sb.Append($"namespace {cur.@namespace} {{\n\n");
     sb.Append($"public class {cur.entry_class} : IUserBindings\n{{\n");
     sb.Append("  public void Register(Types types)\n  {\n");
+    //NOTE: the package's own bindings (":unitybhl"), hand-written in the shape of the generated ones
+    sb.Append("    UnityBHL.UnityBindings.RegisterBegin(types);\n");
     foreach(var conf in confs)
       sb.Append($"    {conf.@namespace}.{conf.register_class}.RegisterBegin(types);\n");
     sb.Append("\n");
+    sb.Append("    UnityBHL.UnityBindings.RegisterEnd(types);\n");
     foreach(var conf in confs)
       sb.Append($"    {conf.@namespace}.{conf.register_class}.RegisterEnd(types);\n");
     sb.Append("  }\n}\n\n}\n");

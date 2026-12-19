@@ -195,9 +195,11 @@ interface Thing
       Assert.That(entry, Does.Contain("namespace T.Bind {"));
       Assert.That(entry, Does.Contain("public class T_Entry : IUserBindings"));
       Assert.That(entry, Does.Contain(
+        "    UnityBHL.UnityBindings.RegisterBegin(types);\n" +
         "    Pkg.Bind.Pkg_Bindings.RegisterBegin(types);\n" +
         "    T.Bind.T_Bindings.RegisterBegin(types);\n" +
         "\n" +
+        "    UnityBHL.UnityBindings.RegisterEnd(types);\n" +
         "    Pkg.Bind.Pkg_Bindings.RegisterEnd(types);\n" +
         "    T.Bind.T_Bindings.RegisterEnd(types);\n"));
 

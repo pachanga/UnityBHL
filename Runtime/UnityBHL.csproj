@@ -17,7 +17,7 @@
 
     <ItemGroup>
       <!-- NOTE: everything else here compiles by default (SDK-style glob) - only
-           ScriptBHL.cs, FieldValue.cs, Settings.cs, BHLFieldAttributes.cs and Bindings/UnityBindings.cs are
+           ScriptBHL.cs, FieldValue.cs, Settings.cs and BHLFieldAttributes.cs are
            fundamentally MonoBehaviour/UnityEngine-based, so they're excluded from this build entirely,
            not just conditionally compiled. Any new Unity-independent file is picked up
            automatically; a new Unity-only file needs a Remove added here. -->
@@ -25,7 +25,6 @@
       <Compile Remove="FieldValue.cs" />
       <Compile Remove="Settings.cs" />
       <Compile Remove="BHLFieldAttributes.cs" />
-      <Compile Remove="Bindings/UnityBindings.cs" />
     </ItemGroup>
 
     <ItemGroup>

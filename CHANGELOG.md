@@ -5,6 +5,16 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.72.0] - 2026-12-19
+
+### Changed
+- The package's own bindings (`:unitybhl`) are no longer a named `bindings` entry: `UnityBindings` is a static class
+  with `RegisterBegin` / `RegisterEnd`, in the shape of the generated ones, and `bhl.proj` lists
+  `./Runtime/Bindings/*.cs` as `bindings_sources`. A generated `entry.cs` calls it first; a hand-written entry has to
+  (`new UnityBindings()` and its discovery by `[BhlBinding]` are gone). A project with a generated entry includes the
+  package's `bhl.proj`, a non-Unity one too: `UnityBindings.cs` is now a part of `UnityBHL.csproj`.
+- `VMCreator` without bindings registers `UnityBindings` itself.
+
 ## [0.71.1] - 2026-12-18
 
 ### Fixed

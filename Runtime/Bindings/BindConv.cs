@@ -1,3 +1,5 @@
+//NOTE: nothing of it is for the reader of the bindings sources (bhl.proj)
+#if !BHL_FRONT
 using System.Collections;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
@@ -112,3 +114,4 @@ public static class BindConv
 }
 
 }
+#endif

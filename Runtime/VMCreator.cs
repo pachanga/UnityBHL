@@ -72,13 +72,13 @@ namespace UnityBHL
 
     public VM MakeVM()
     {
-      if(Bindings == null)
-        return VM.FromBytecode(Bundle.Stream);
-
       if(_types == null)
       {
         _types = new bhl.Types();
-        Bindings.Register(_types);
+        if(Bindings != null)
+          Bindings.Register(_types);
+        else
+          UnityBindings.Register(_types);
       }
 
       return new VM(_types, new ModuleLoader(_types, Bundle.Stream));

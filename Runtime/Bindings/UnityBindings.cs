@@ -34,25 +34,27 @@ namespace UnityBHL
   //      declared in one place with all of its members. Such bindings get from a script
   //      component to its Unity one by ScriptBHL.TryGetHost(..).
   //      The file is also read as a declarations source by bhl's CsSourceBindings (bhl.proj's
-  //      `bindings`), so the LSP and the CLI - which never load the Unity assembly - can resolve
-  //      that import. They parse it with BHL_FRONT defined and interpret Register() alone, and only
+  //      `bindings_sources`), so the LSP and the CLI - which never load the Unity assembly - can resolve
+  //      that import. They parse it with BHL_FRONT defined and interpret the entry alone, and only
   //      straight-line code is allowed: no control flow, no `return` anywhere in the file. So
   //      everything which touches Unity or returns a value lives under `#if !BHL_FRONT`, and what's
   //      left is the declarations with their native bodies omitted - the same shape bindgen emits.
   //      The getter and the setter of a native field are the exception, they stay in sight: the
   //      reader doesn't look into a delegate, only notes that it's there - a field without them
   //      can't be read or written by a script
-  [BhlBinding("unitybhl", "1.0.0")]
-  public class UnityBindings : IUserBindings
+  public static partial class UnityBindings
   {
     //NOTE: the field of a script component holding the ScriptBHL it's attached to
     public const string HOST_FIELD = "host";
 
-    //must be present due to loading class instance from dll requirements
-    public UnityBindings()
-    {}
+    //NOTE: the entry of a project with no bindings of its own, a generated entry calls the two below
+    public static void Register(Types types)
+    {
+      RegisterBegin(types);
+      RegisterEnd(types);
+    }
 
-    public void Register(Types types)
+    public static void RegisterBegin(Types types)
     {
       var module = new ModuleDeclared(":unitybhl");
       var ns = module.ns.Nest("unitybhl");
@@ -81,6 +83,9 @@ namespace UnityBHL
       types.IndexType<TypeComponent>(component);
 #endif
     }
+
+    public static void RegisterEnd(Types types)
+    {}
   }
 
 }

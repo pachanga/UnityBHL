@@ -10,7 +10,7 @@ GameObjects via `ScriptBHL`, with hot reload of edited `.bhl` files while in Pla
 
 ## unitybhl.Component (optional base class)
 
-`unitybhl.Component` (of the `:unitybhl` module this package registers, no extra config needed)
+`unitybhl.Component` (of the `:unitybhl` module of this package: registered by the generated `entry.cs`, or by `VMCreator` given no bindings)
 declares an optional base class with virtual no-op `Awake`/`Update`/`OnDestroy` methods. Extending
 it isn't required - `ScriptBHL` detects the methods by name either way - but it makes them
 IDE/LSP-discoverable and gives the lifecycle methods an explicit, overridable contract:
@@ -89,7 +89,7 @@ are in `Runtime/BhlBindAttribute.cs`.
 | `sources` | globs of the C# sources, `!` excludes (e.g. the generated code); the declarations are found in them too |
 | `result_dir` | where the bindings are written |
 | `namespace`, `register_class` | the namespace and the class of the output, the project registers it |
-| `entry_class` | optional: the `IUserBindings` class generated into `entry.cs`, it registers the config and the ones it includes |
+| `entry_class` | optional: the `IUserBindings` class generated into `entry.cs`, it registers the package's `UnityBindings`, the configs it includes and the config |
 | `imports` | the `using`s of the output |
 | `custom_rw` | the value types kept in `Val` by the project's `Val.Encode` / `Decode` |
 | `decls_namespace` | the C# namespace of the declarations, see «Namespaces» |
