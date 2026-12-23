@@ -1584,7 +1584,8 @@ internal class Generator
         //NOTE: Decode(..) needs a variable, not a property
         if(t.Kind == Kind.CustomRW)
           sb.Append($"        {{ {t.Native} tmp = default; {Val2Native(t, "v", "tmp")} {member} = tmp; }}\n");
-        //NOTE: as metagen_bhl_bind: the BHL array is copied into the native list, a new one if there's none
+        //NOTE: the BHL array is copied into a new native list (NativeListTypeSymbol<T>.CopyTo), the one the
+        //      field had is left as it was
         else if(t.Kind == Kind.Arr)
           sb.Append($"        {{ var tmp = {member}; {t.ProxyField}.CopyTo(v, ref tmp); {member} = tmp; }}\n");
         else

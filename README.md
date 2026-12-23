@@ -212,6 +212,17 @@ returned or a field. `[BhlType("Name")]` on a parameter, a
 return (`[return: BhlType("IList")]`) or a `[BhlClass]` property makes it the BHL class `Name` instead, e.g. a type
 declared elsewhere under another name (`[BhlType("M3FInt")] FInt time`).
 
+A list crosses the boundary by three rules (BHL `docs/csharp-bindings.md`, "Native lists"):
+
+- **Out of C# is live.** A list a function returns or a field gives is the C# list itself: a script which adds to it
+  or sets an item changes the C# object.
+- **Into a field is a copy.** Assigning an array to a list field copies it into a new list: the list the field had is
+  left as it was, and what the script does to its array afterwards doesn't reach the field. A field kept as `IList<T>`
+  which holds a list of a class other than `List<T>` is the exception: that list is updated in place.
+- **A parameter is borrowed for the call.** The function may read and write its `IList<T>`, a script's array is changed
+  through it. The list is released after the call (a script's array comes as a pooled view of it), so a function which
+  keeps the list copies it.
+
 A type which isn't a `[BhlClass]` must be declared in the `sources`, else it's an error: an enum of a generated source
 not generated yet would be bound as a class otherwise.
 

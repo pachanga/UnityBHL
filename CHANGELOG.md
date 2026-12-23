@@ -5,6 +5,16 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.74.0] - 2026-12-23
+
+### Changed
+- Needs BHL `3.0.0-beta59`, which changes how lists cross the boundary (README, "Types"):
+  - a native function can write to its `IList<T>` parameter when a script passed a BHL array: `Add`, `Insert` and
+    the indexer's set of the view used to throw `NotImplementedException`
+  - assigning an array to a list field of a `[BhlClass]` gives the field a new list instead of updating the one it had
+    in place: a script which read the field before no longer sees that list change
+  - a refcounted item read from a list of `any` no longer loses a reference of the list's
+
 ## [0.73.0] - 2026-12-19
 
 ### Added
