@@ -1701,7 +1701,9 @@ internal class Generator
       sb.Append($"    (v) => {v2n},\n");
     else
       sb.Append($"    (v) => {{ {item.Native} tmp = default; {Val2Native(item, "v", "tmp")} return tmp; }},\n");
-    sb.Append($"    (itype, n) => {{ var v = new Val(); {Native2Val(item, "n", "v")} return v; }},\n");
+    //NOTE: the value is the caller's: a function item stays in the list as well, so it's retained
+    var retain = item.Kind == Kind.Func ? " v._refc?.Retain();" : "";
+    sb.Append($"    (itype, n) => {{ var v = new Val(); {Native2Val(item, "n", "v")}{retain} return v; }},\n");
     sb.Append($"    {TypeRefCode(item)});\n");
     sb.Append("#else\n");
     sb.Append($"  NativeListTypeSymbol.DefineOnce(types.ns, \"{name}\", {TypeRefCode(item)});\n");

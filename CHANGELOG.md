@@ -5,6 +5,12 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.75.0] - 2026-12-23
+
+### Fixed
+- A function read from a list of functions (`IList<Action<...>>`) has a reference of its own: the generated
+  conversion retains it. Needs BHL `3.0.0-beta60`, where the conversion of a native list type owns its result
+
 ## [0.74.0] - 2026-12-23
 
 ### Changed
