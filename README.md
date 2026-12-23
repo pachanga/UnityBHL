@@ -206,9 +206,11 @@ parameters of its `Init([VM.ExecState exec, ]..)`, the result is the `out` param
 Types are named in BHL as in C#, a `[BhlClass]` names its native type, `bhl.IType` is BHL's `Type`. A non-generic
 `IList` is `[]any`, `IList<T>` an array of `T` (a field may be a `List<T>` too). A returned list may be a `RefcList<T>`,
 the pooled list of bhl: the type tells a C# caller the reference is its own (`using var l = Script.Range(3)`), BHL
-takes it over; a parameter or a field is `IList<T>`. A parameter `IDictionary<string, T>` of a builtin `T` (`float`,
-`int`, `string`, `bool`, ..) is BHL's `[string]T`, a copy of the map: the native side may keep or change it; a map isn't
-returned or a field. `[BhlType("Name")]` on a parameter, a
+takes it over; a parameter or a field is `IList<T>`. An `IDictionary<string, T>` of a builtin `T` (`float`,
+`int`, `string`, `bool`, ..) is BHL's `[string]T` (a field may be a `Dictionary<string, T>` too) and follows the list
+rules below: a returned one or a field read gives the script the C# dictionary itself, a field assigned gets a new
+dictionary. A parameter gets a C# dictionary as it is and a script's map as a copy, so what the function writes to that
+copy doesn't reach the script. `[BhlType("Name")]` on a parameter, a
 return (`[return: BhlType("IList")]`) or a `[BhlClass]` property makes it the BHL class `Name` instead, e.g. a type
 declared elsewhere under another name (`[BhlType("M3FInt")] FInt time`).
 

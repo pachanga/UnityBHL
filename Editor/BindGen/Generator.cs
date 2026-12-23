@@ -882,15 +882,15 @@ internal class Generator
           Proxy = "List_" + (item.Kind == Kind.Builtin ? meta_names[item.Cs] : Id(item.Bhl)),
           ProxyField = $"{cur.register_class}.t_List_" + (item.Kind == Kind.Builtin ? meta_names[item.Cs] : Id(item.Bhl)) };
     }
-    else if(t.Name == "IDictionary" && t.GenericArgs?.Count == 2)
+    else if((t.Name == "IDictionary" || (is_field && t.Name == "Dictionary")) && t.GenericArgs?.Count == 2)
     {
-      if(is_return || is_ret_item || is_field)
-        throw new GenException(t.Pos, $"type '{t.Text}': an IDictionary<string, T> is for parameters only");
       var key = Resolve(t.GenericArgs[0], false);
       var item = Resolve(t.GenericArgs[1], false);
       if(key.Cs != "string" || item.Kind != Kind.Builtin)
         throw new GenException(t.Pos, $"type '{t.Text}': an IDictionary<string, T> of a builtin T is supported");
-      return new TypeRef { Kind = Kind.Map, Cs = t.Text, Bhl = $"[string]{item.Bhl}", Items = new List<TypeRef> { item } };
+      var map_name = "Map_string_" + meta_names[item.Cs];
+      return new TypeRef { Kind = Kind.Map, Cs = t.Text, Bhl = $"[string]{item.Bhl}", Items = new List<TypeRef> { item },
+        Proxy = map_name, ProxyField = $"{cur.register_class}.t_{map_name}" };
     }
     else if(t.Name == "Action" || (t.Name == "Func" && t.GenericArgs != null))
     {
@@ -1037,6 +1037,9 @@ internal class Generator
       //NOTE: a native function returning its array argument gives BHL its own array back
       case Kind.Arr:
         return $"{t.ProxyField}.SetList(ref {val}, {native});";
+      //NOTE: BHL gets the dictionary itself
+      case Kind.Map:
+        return $"{t.ProxyField}.SetMap(ref {val}, {native});";
       default:
         return $"{val}.SetObjNoRefc({native}, Types_{Id(t.Bhl)}.Value);";
     }
@@ -1213,12 +1216,16 @@ internal class Generator
     var all_funcs = resolved.Select(r => r.f).Concat(classes.SelectMany(c => c.Methods)).ToList();
     //NOTE: the native list types of the array args, returns and fields, by name in the order of use
     var proxies = new Dictionary<string, TypeRef>();
+    //NOTE: the native map types (a string key), the same way
+    var map_proxies = new Dictionary<string, TypeRef>();
     var arr_types = all_funcs.SelectMany(f => f.Args.Select(a => a.type).Concat(f.RetItems))
       .Concat(classes.SelectMany(c => c.Fields.Select(f => f.type)));
     foreach(var t in arr_types)
     {
       if(t.Kind == Kind.Arr && !proxies.ContainsKey(t.Proxy))
         proxies.Add(t.Proxy, t.Items[0]);
+      if(t.Kind == Kind.Map && !map_proxies.ContainsKey(t.Proxy))
+        map_proxies.Add(t.Proxy, t.Items[0]);
     }
 
     //NOTE: the files the output is made of, the Unity editor regenerates it when one of them changes
@@ -1239,11 +1246,13 @@ internal class Generator
     foreach(var d in deps)
       sb.Append($"//dep: {d}\n");
     EmitFileBegin(sb);
-    if(proxies.Count > 0)
+    if(proxies.Count > 0 || map_proxies.Count > 0)
     {
       sb.Append("#if !BHL_FRONT\n");
       foreach(var kv in proxies)
         sb.Append($"internal static NativeListTypeSymbol<{kv.Value.Native}> t_{kv.Key};\n");
+      foreach(var kv in map_proxies)
+        sb.Append($"internal static NativeMapTypeSymbol<string, {kv.Value.Native}> t_{kv.Key};\n");
       sb.Append("#endif\n\n");
     }
 
@@ -1260,6 +1269,8 @@ internal class Generator
       EmitAttr(sb, a);
     foreach(var kv in proxies)
       EmitProxy(sb, kv.Key, kv.Value);
+    foreach(var kv in map_proxies)
+      EmitMapProxy(sb, kv.Key, kv.Value);
     foreach(var slice in slices)
       sb.Append($"  Register_{slice.Name}(types);\n");
     sb.Append("}\n\n");
@@ -1586,7 +1597,7 @@ internal class Generator
           sb.Append($"        {{ {t.Native} tmp = default; {Val2Native(t, "v", "tmp")} {member} = tmp; }}\n");
         //NOTE: the BHL array is copied into a new native list (NativeListTypeSymbol<T>.CopyTo), the one the
         //      field had is left as it was
-        else if(t.Kind == Kind.Arr)
+        else if(t.Kind == Kind.Arr || t.Kind == Kind.Map)
           sb.Append($"        {{ var tmp = {member}; {t.ProxyField}.CopyTo(v, ref tmp); {member} = tmp; }}\n");
         else
           sb.Append($"        {Val2Native(t, "v", member)}\n");
@@ -1689,6 +1700,20 @@ internal class Generator
     sb.Append("      funcs.ToArray()\n    );\n");
     sb.Append($"    {NsScope(NsRoot, c.Decl.Name)}.Define(ifs);\n");
     sb.Append("  }\n");
+  }
+
+  //NOTE: a native map type of a string key and a builtin value
+  static void EmitMapProxy(StringBuilder sb, string name, TypeRef item)
+  {
+    sb.Append("#if !BHL_FRONT\n");
+    sb.Append($"  t_{name} = NativeMapTypeSymbol.DefineOnce<string, {item.Native}>(types.ns, \"{name}\",\n");
+    sb.Append("    (v) => v.str, (ktype, n) => Val.NewStr(n),\n");
+    sb.Append($"    (v) => {Val2NativeExpr(item, "v")},\n");
+    sb.Append($"    (vtype, n) => {{ var v = new Val(); {Native2Val(item, "n", "v")} return v; }},\n");
+    sb.Append($"    types.T(\"string\"), {TypeRefCode(item)});\n");
+    sb.Append("#else\n");
+    sb.Append($"  NativeMapTypeSymbol.DefineOnce(types.ns, \"{name}\", types.T(\"string\"), {TypeRefCode(item)});\n");
+    sb.Append("#endif\n");
   }
 
   //NOTE: the same native list type as metagen_bhl_bind defines, whichever registers first defines it

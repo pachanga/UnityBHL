@@ -5,6 +5,16 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.76.0] - 2026-12-23
+
+### Added
+- A dictionary can be returned and be a field: `IDictionary<string, T>` of a builtin `T` (a field may be a
+  `Dictionary<string, T>`) is BHL's `[string]T` behind a native map type (`Map_string_<T>`). A returned one or a field
+  read is the C# dictionary itself, a field assigned gets a new dictionary. Needs BHL `3.0.0-beta61`
+
+### Changed
+- A dictionary parameter gets a C# dictionary as it is; a script's map still comes as a copy
+
 ## [0.75.0] - 2026-12-23
 
 ### Fixed

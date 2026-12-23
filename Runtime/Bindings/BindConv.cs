@@ -59,9 +59,12 @@ public static class BindConv
     return res;
   }
 
-  //NOTE: a copy of a BHL map [string]T, item reads a value; the native side may keep or change it
+  //NOTE: a native dictionary is passed as it is; a BHL map [string]T comes as a copy (item reads a value),
+  //      so what the native side writes to it doesn't reach the script
   public static IDictionary<string, T> ToDict<T>(in Val v, System.Func<Val, T> item)
   {
+    if(v.obj is IDictionary<string, T> native)
+      return native;
     var map = (ValMap)v.obj;
     var res = new Dictionary<string, T>(map.Count);
     foreach(var kv in map)
