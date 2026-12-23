@@ -1578,7 +1578,17 @@ internal class Generator
           sb.Append($"        ref var f = ref ValHolder<{native}>.Ref(ctx);\n");
         else
           sb.Append($"        var f = ({native})ctx.obj;\n");
-        sb.Append($"        {Native2Val(t, member, "v")}\n");
+        //NOTE: the value a getter gives is the caller's (BHL 3.0.0-beta62): one the field keeps is retained
+        //      if it's refcounted, one made here (a pooled holder) is given as it is
+        if(t.Kind == Kind.Any)
+          sb.Append($"        v = {member}; v._refc?.Retain();\n");
+        else
+        {
+          sb.Append($"        {Native2Val(t, member, "v")}\n");
+          //NOTE: a pooled list (RefcList<T>) kept by the field; a script's array behind a view is retained by SetList
+          if(t.Kind == Kind.Arr || t.Kind == Kind.Map)
+            sb.Append($"        if(v._refc != null && ReferenceEquals(v.obj, {member})) v._refc.Retain();\n");
+        }
         sb.Append("      #endif\n      }\n");
       }
       if(f.Set)

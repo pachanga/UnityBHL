@@ -5,6 +5,17 @@ All notable changes to this package are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.77.0] - 2026-12-23
+
+### Changed
+- Needs BHL `3.0.0-beta62`, where a field getter gives a value the caller owns. The generated getters follow it:
+  a pooled list (`RefcList<T>`) or a refcounted dictionary kept by a field is retained when a script reads the field
+
+### Fixed
+- Reading a field of a pooled struct type (one kept in a `ValHolder<T>`) no longer leaves its holder out of the pool
+  (fixed by BHL `3.0.0-beta62`, the generated code is the same)
+- A getter of a field of `Val` (BHL `any`) gave the `Val` boxed as an object, it gives the value itself
+
 ## [0.76.0] - 2026-12-23
 
 ### Added
