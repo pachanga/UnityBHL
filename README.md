@@ -244,7 +244,8 @@ the rest: `[BhlClass(typeof(T))] interface Chip` in `Game.Bind.Decls.LM3` is `LM
 Each is generated to its own `result_dir` with its own `register_class` (the generated halves of its `[BhlCoroutine]`
 classes are in its assembly, next to the hand written ones), the project registers each. Their declarations are known
 to the including config (classes, value types, parents and interfaces across them), not the other way round. One run
-generates them all.
+generates them all. A native list or map type (`List_<T>`, `Map_string_<T>`) an included config defines is used as is,
+not defined again.
 
 A native type may be named by classes of different configs, e.g. `UnityEngine.Vector3` as `Vector3` by the project and
 as `M2Vector3` by a package: a config's own name is used, else the one of the config it includes. Where a signature
