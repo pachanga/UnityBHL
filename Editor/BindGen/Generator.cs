@@ -35,8 +35,10 @@ internal class Generator
   readonly Dictionary<ClassDecl, List<FieldDecl>> codecs = new Dictionary<ClassDecl, List<FieldDecl>>();
   static readonly string[] codec_slots = { "num", "_num2", "_num3", "_num4" };
   static readonly HashSet<string> codec_keywords = new HashSet<string> { "bool", "byte", "sbyte", "short", "ushort", "int", "uint", "long", "ulong", "float", "double" };
-  //NOTE: the config being emitted, its register class holds the native list types of its output
+  //NOTE: the config being emitted, its register class holds the native list and map types of its output, but the ones
+  //      a config it includes defines
   Config cur;
+  readonly Dictionary<Config, HashSet<string>> defined_proxies = new Dictionary<Config, HashSet<string>>();
   //NOTE: the sources with declarations ([BhlClass], [BhlInterface], [BhlCoroutine] classes, [BhlBind(typeof(T), ..)])
   readonly List<string> decl_files = new List<string>();
   //NOTE: all the sources, a type bound elsewhere (meta) must be declared in them, see Declared
@@ -817,6 +819,19 @@ internal class Generator
     sb.Append($"  public static void Decode(this Val dv, ref {cs} v)\n  {{\n{dec}  }}\n");
   }
 
+  //NOTE: the config included by the one being emitted which defines the native list or map type, null if none does.
+  //      The included ones are emitted, and registered, first
+  Config ProxyOwner(string proxy)
+  {
+    return cur.AllIncludes().FirstOrDefault(c => defined_proxies[c].Contains(proxy));
+  }
+
+  string ProxyField(string proxy)
+  {
+    var owner = ProxyOwner(proxy);
+    return (owner == null ? cur.register_class : $"global::{owner.@namespace}.{owner.register_class}") + $".t_{proxy}";
+  }
+
   Names CollectNames(Config conf)
   {
     var n = new Names();
@@ -880,7 +895,7 @@ internal class Generator
       if(item.Kind != Kind.Any && item.Kind != Kind.Arr && item.Kind != Kind.AnyArr)
         return new TypeRef { Kind = Kind.Arr, Cs = t.Text, Items = new List<TypeRef> { item },
           Proxy = "List_" + (item.Kind == Kind.Builtin ? meta_names[item.Cs] : Id(item.Bhl)),
-          ProxyField = $"{cur.register_class}.t_List_" + (item.Kind == Kind.Builtin ? meta_names[item.Cs] : Id(item.Bhl)) };
+          ProxyField = ProxyField("List_" + (item.Kind == Kind.Builtin ? meta_names[item.Cs] : Id(item.Bhl))) };
     }
     else if((t.Name == "IDictionary" || (is_field && t.Name == "Dictionary")) && t.GenericArgs?.Count == 2)
     {
@@ -890,7 +905,7 @@ internal class Generator
         throw new GenException(t.Pos, $"type '{t.Text}': an IDictionary<string, T> of a builtin T is supported");
       var map_name = "Map_string_" + meta_names[item.Cs];
       return new TypeRef { Kind = Kind.Map, Cs = t.Text, Bhl = $"[string]{item.Bhl}", Items = new List<TypeRef> { item },
-        Proxy = map_name, ProxyField = $"{cur.register_class}.t_{map_name}" };
+        Proxy = map_name, ProxyField = ProxyField(map_name) };
     }
     else if(t.Name == "Action" || (t.Name == "Func" && t.GenericArgs != null))
     {
@@ -1222,11 +1237,12 @@ internal class Generator
       .Concat(classes.SelectMany(c => c.Fields.Select(f => f.type)));
     foreach(var t in arr_types)
     {
-      if(t.Kind == Kind.Arr && !proxies.ContainsKey(t.Proxy))
+      if(t.Kind == Kind.Arr && !proxies.ContainsKey(t.Proxy) && ProxyOwner(t.Proxy) == null)
         proxies.Add(t.Proxy, t.Items[0]);
-      if(t.Kind == Kind.Map && !map_proxies.ContainsKey(t.Proxy))
+      if(t.Kind == Kind.Map && !map_proxies.ContainsKey(t.Proxy) && ProxyOwner(t.Proxy) == null)
         map_proxies.Add(t.Proxy, t.Items[0]);
     }
+    defined_proxies[cur] = new HashSet<string>(proxies.Keys.Concat(map_proxies.Keys));
 
     //NOTE: the files the output is made of, the Unity editor regenerates it when one of them changes
     var deps = decl_files.Where(f => owners[f] == cur)
@@ -1249,10 +1265,11 @@ internal class Generator
     if(proxies.Count > 0 || map_proxies.Count > 0)
     {
       sb.Append("#if !BHL_FRONT\n");
+      //NOTE: public, a config including this one uses them, its output may be in another assembly
       foreach(var kv in proxies)
-        sb.Append($"internal static NativeListTypeSymbol<{kv.Value.Native}> t_{kv.Key};\n");
+        sb.Append($"public static NativeListTypeSymbol<{kv.Value.Native}> t_{kv.Key};\n");
       foreach(var kv in map_proxies)
-        sb.Append($"internal static NativeMapTypeSymbol<string, {kv.Value.Native}> t_{kv.Key};\n");
+        sb.Append($"public static NativeMapTypeSymbol<string, {kv.Value.Native}> t_{kv.Key};\n");
       sb.Append("#endif\n\n");
     }
 

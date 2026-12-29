@@ -216,6 +216,61 @@ interface Thing
     }
   }
 
+  //NOTE: pkg <- mid <- the config itself; own is a list nobody else uses
+  [Test]
+  public void ListAndMapTypesOfAnIncludedConfigAreNotDefinedAgain()
+  {
+    var dir = Path.Combine(Path.GetTempPath(), "bindgen_lists_" + Guid.NewGuid().ToString("N"));
+    try
+    {
+      string Conf(string name, string ns, string sources, string includes)
+      {
+        Directory.CreateDirectory(Path.Combine(dir, name));
+        File.WriteAllText(Path.Combine(dir, name, "Bind.cs"),
+          "using System.Collections.Generic; using UnityBHL;\nnamespace " + ns + " {\npublic static partial class Script {\n" + sources + "\n}\n}\n");
+        var path = Path.Combine(dir, name, "bhl_bindgen.json");
+        File.WriteAllText(path, "{ \"namespace\" : \"" + ns + "\", \"register_class\" : \"" + name + "_Bindings\", \"sources\" : [ \"Bind.cs\" ], " +
+          "\"result_dir\" : \"out\", \"includes\" : [ " + includes + " ] }");
+        return path;
+      }
+
+      Conf("pkg", "Pkg.Bind",
+        "[BhlBind] public static IList<int> PkgInts() => null;\n" +
+        "[BhlBind] public static IDictionary<string, int> PkgMap() => null;", "");
+      Conf("mid", "Mid.Bind",
+        "[BhlBind] public static IList<int> MidInts() => null;\n" +
+        "[BhlBind] public static IList<string> MidStrings() => null;", "\"../pkg/bhl_bindgen.json\"");
+      var top = Conf("top", "Top.Bind",
+        "[BhlBind] public static IList<int> TopInts(IList<string> strings) => null;\n" +
+        "[BhlBind] public static IDictionary<string, int> TopMap() => null;\n" +
+        "[BhlBind] public static IList<float> TopFloats() => null;", "\"../mid/bhl_bindgen.json\"");
+
+      var opts = new JsonSerializerOptions { IncludeFields = true, ReadCommentHandling = JsonCommentHandling.Skip };
+      var confs = Config.LoadAll(top, json => JsonSerializer.Deserialize<Config>(json, opts));
+      new Generator(confs, new HandParser(confs.Last().defines)).Run();
+
+      string Out(string name) => string.Join("\n", Directory.GetFiles(Path.Combine(dir, name, "out"), "*.cs").Select(File.ReadAllText));
+      //NOTE: both branches of BHL_FRONT
+      string[] Defined(string gen) => Regex.Matches(gen, @"DefineOnce(?:<.+>)?\(types\.ns, ""(\w+)""").Select(m => m.Groups[1].Value)
+        .OrderBy(n => n, StringComparer.Ordinal).ToArray();
+
+      Assert.That(Defined(Out("pkg")), Is.EqualTo(new[] { "List_int32", "List_int32", "Map_string_int32", "Map_string_int32" }));
+      Assert.That(Defined(Out("mid")), Is.EqualTo(new[] { "List_string", "List_string" }));
+      Assert.That(Defined(Out("top")), Is.EqualTo(new[] { "List_float", "List_float" }));
+
+      Assert.That(Out("pkg"), Does.Contain("public static NativeListTypeSymbol<int> t_List_int32;"));
+      Assert.That(Out("top"), Does.Contain("global::Pkg.Bind.pkg_Bindings.t_List_int32"), "the one of an included by the included");
+      Assert.That(Out("top"), Does.Contain("global::Pkg.Bind.pkg_Bindings.t_Map_string_int32"));
+      Assert.That(Out("top"), Does.Contain("global::Mid.Bind.mid_Bindings.t_List_string"));
+      Assert.That(Out("top"), Does.Contain(" top_Bindings.t_List_float"), "its own as before");
+    }
+    finally
+    {
+      if(Directory.Exists(dir))
+        Directory.Delete(dir, true);
+    }
+  }
+
   const string DialSrc = @"
 namespace T.Src
 {
