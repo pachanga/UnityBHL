@@ -1648,13 +1648,13 @@ internal class Generator
       if(m.Decl.IsStatic)
       {
         var callee = m.Decl.HasBody ? $"{m.Decl.Target}.{m.Decl.Name}" : $"{native}.{m.Decl.Native ?? m.Decl.Name}";
-        EmitFunc(sb, m, name + "_" + m.Name, "cl", callee, null, false, is_static: true);
+        EmitFunc(sb, m, name + "_" + m.Name, "cl", callee, null, false, is_static: true, owner: c.Decl.Name);
         //NOTE: also as the operator, as @bhl_bin_op of metagen_bhl_bind binds it additionally to the method
         if(m.Decl.Op != null)
-          EmitFunc(sb, m, name + "_" + m.Name + "_op", "cl", callee, null, false, is_static: true, bhl_name: m.Decl.Op);
+          EmitFunc(sb, m, name + "_" + m.Name + "_op", "cl", callee, null, false, is_static: true, bhl_name: m.Decl.Op, owner: c.Decl.Name);
       }
       else
-        EmitFunc(sb, m, name + "_" + m.Name, "cl", m.Decl.HasBody ? $"{m.Decl.Target}.{m.Decl.Name}" : self_arg ? $"{m.Decl.Target}.{name}_{m.Name}" : "__self." + (m.Decl.Native ?? m.Name), c.Self, self_arg);
+        EmitFunc(sb, m, name + "_" + m.Name, "cl", m.Decl.HasBody ? $"{m.Decl.Target}.{m.Decl.Name}" : self_arg ? $"{m.Decl.Target}.{name}_{m.Name}" : "__self." + (m.Decl.Native ?? m.Name), c.Self, self_arg, owner: c.Decl.Name);
     }
     sb.Append("  }\n");
   }
@@ -1691,7 +1691,7 @@ internal class Generator
     sb.Append("      cl.DefineCtor(\n");
     sb.Append("        #if !BHL_FRONT\n");
     sb.Append($"        {local_fn}\n");
-    sb.Append("        #else\n        null\n        #endif\n");
+    sb.Append($"        #else\n        {NoNative(c.Decl.Name)}\n        #endif\n");
     foreach(var a in f.Args)
       sb.Append($"        , new FuncArgSymbol(\"{a.name}\", {TypeRefCode(a.type)}, false)\n");
     sb.Append("      );\n");
@@ -1719,7 +1719,7 @@ internal class Generator
     sb.Append("  {\n");
     sb.Append("    var funcs = new List<FuncSymbol>();\n");
     foreach(var m in c.Methods)
-      EmitFunc(sb, m, name + "_" + m.Name, "funcs", "__self." + (m.Decl.Native ?? m.Name), c.Self, false, add: true);
+      EmitFunc(sb, m, name + "_" + m.Name, "funcs", "__self." + (m.Decl.Native ?? m.Name), c.Self, false, add: true, owner: c.Decl.Name);
     sb.Append($"    var ifs = new InterfaceSymbolNative({OriginCode(c.Decl.Pos)}, \"{ShortName(c.Decl.Name)}\", {ProxyTypes(c.Decl.Inherits)},\n");
     sb.Append("      #if !BHL_FRONT\n");
     sb.Append($"      typeof({c.Self.Cs}),\n");
@@ -1785,10 +1785,18 @@ internal class Generator
     }
   }
 
-  //NOTE: callee is null for a [BhlCoroutine] class; self is the class of a method, passed to the callee first if self_arg;
+  //NOTE: the callback of a native compiled with BHL_FRONT: a host without Unity registers its declaration, a call names it.
+  //      bhl's .cs bindings reader takes a lambda for a callback and doesn't read it
+  static string NoNative(string name)
+  {
+    return $"(exec, args_info) => throw new System.NotImplementedException(\"Native '{name}' has no implementation (BHL_FRONT)\")";
+  }
+
+  //NOTE: owner is the BHL name of the class or the interface of a method.
+  //      callee is null for a [BhlCoroutine] class; self is the class of a method, passed to the callee first if self_arg;
   //      is_static for a static class method; bhl_name if it's not f.Name (an operator); add: scope is a list
   //      of the funcs (of an interface) rather than a scope to define it in
-  void EmitFunc(StringBuilder sb, Func f, string local_fn, string scope, string callee, TypeRef self, bool self_arg, bool is_static = false, string bhl_name = null, bool add = false)
+  void EmitFunc(StringBuilder sb, Func f, string local_fn, string scope, string callee, TypeRef self, bool self_arg, bool is_static = false, string bhl_name = null, bool add = false, string owner = null)
   {
     sb.Append("  {\n");
     sb.Append("    #if !BHL_FRONT\n");
@@ -1804,7 +1812,7 @@ internal class Generator
     sb.Append($"    var fn = new FuncSymbolNative({OriginCode(f.Decl.Pos)}, \"{ShortName(bhl_name ?? f.Name)}\", {attrib}, {TypeRefCode(f.Ret)}, {f.Args.Count(a => a.def != null)},\n");
     sb.Append("      #if !BHL_FRONT\n");
     sb.Append($"      {local_fn}\n");
-    sb.Append("      #else\n      null\n      #endif\n");
+    sb.Append($"      #else\n      {NoNative((owner == null ? "" : owner + ".") + (bhl_name ?? f.Name))}\n      #endif\n");
     foreach(var a in f.Args)
       sb.Append($"      , new FuncArgSymbol(\"{a.name}\", {TypeRefCode(a.type)}, false)\n");
     sb.Append("    );\n");

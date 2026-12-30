@@ -247,6 +247,10 @@ to the including config (classes, value types, parents and interfaces across the
 generates them all. A native list or map type (`List_<T>`, `Map_string_<T>`) an included config defines is used as is,
 not defined again.
 
+A host without Unity (a console application, a server) running the scripts of the game needs the declarations of all their
+bindings, in the same order. The outputs which need Unity are compiled there in a C# project of their own with `BHL_FRONT`:
+only the declarations are left, a call of such a native throws `NotImplementedException` with its name.
+
 A native type may be named by classes of different configs, e.g. `UnityEngine.Vector3` as `Vector3` by the project and
 as `M2Vector3` by a package: a config's own name is used, else the one of the config it includes. Where a signature
 needs the other name, `[BhlType("M2Vector3")]` on the parameter or `[return: BhlType("M2Vector3")]`. Within one config
