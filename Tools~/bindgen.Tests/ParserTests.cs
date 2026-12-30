@@ -332,6 +332,7 @@ static class Script
   [BhlBind] [return: BhlType(""T"")] public static async BhlTask<Window> Await(string name, [BhlTypeParam] bhl.IType type) => null;
   [BhlBind] public static void Swap([BhlTypeParam(""A"")] bhl.IType a, [BhlTypeParam(""B"")] bhl.IType b) {}
   [BhlBind] public static Window ByType(bhl.IType type) => null;
+  [BhlBind] [return: BhlType(""T"")] public static Window Native([BhlTypeParam] System.Type native) => null;
 ");
     Assert.That(gen, Does.Contain(@"""Find"", new TypeParamType[] { T }, FuncAttrib.None, types.T(T), 1,"));
     Assert.That(gen, Does.Contain(@"""Await"", new TypeParamType[] { T }, FuncAttrib.Coro, types.T(T), 0,"));
@@ -340,12 +341,14 @@ static class Script
     Assert.That(gen, Does.Contain("__b = type_args[1].Get();"));
     Assert.That(gen, Does.Contain("Script.Find(__type, __layer)"));
     Assert.That(gen, Does.Contain("Script.Await(__name, __type)"));
-    Assert.That(Regex.Matches(gen, @"SetTypeArg\(ref dv, __type\)").Count, Is.EqualTo(2));
+    Assert.That(gen, Does.Contain("System.Type __native = default;"));
+    Assert.That(gen, Does.Contain("__native = global::UnityBHL.BindConv.ToNativeType(type_args[0].Get());"));
+    Assert.That(Regex.Matches(gen, @"SetTypeArg\(ref dv, type_args\[0\]\.Get\(\)\)").Count, Is.EqualTo(3));
     //the only one with the type as an argument
     Assert.That(Regex.Matches(gen, @"new FuncArgSymbol\(""type""").Count, Is.EqualTo(1));
   }
 
-  [TestCase("[BhlBind] public static void F([BhlTypeParam] int type) {}", "is expected on a bhl.IType parameter")]
+  [TestCase("[BhlBind] public static void F([BhlTypeParam] int type) {}", "is expected on a bhl.IType or System.Type parameter")]
   [TestCase("[BhlBind] public static void F([BhlTypeParam] bhl.IType type = null) {}", "without a default")]
   [TestCase("[BhlBind] public static void F([BhlTypeParam] bhl.IType a, [BhlTypeParam] bhl.IType b) {}", "'T' is declared twice")]
   [TestCase("[BhlBind] [return: BhlType(\"T\")] public static int F([BhlTypeParam] bhl.IType type) => 0;", "a class or a Val is expected")]

@@ -544,10 +544,11 @@ internal class Generator
     public TypeRef Ret;
     //NOTE: a coroutine Func
     public bool IsCoro;
-    //NOTE: of a [BhlTypeParam] parameter and of a result being a T: the type parameter; TypeArgVar: the C# variable
-    //      with its actual type, only of a result
+    //NOTE: of a [BhlTypeParam] parameter and of a result being a T: the type parameter; TypeArg: the C# expression
+    //      of its actual type, only of a result; IsNativeType: the parameter is a System.Type
     public string TypeParam;
-    public string TypeArgVar;
+    public string TypeArg;
+    public bool IsNativeType;
 
     //NOTE: the type of a C# variable holding the value
     public string Native => Kind == Kind.Any ? "bhl.Val" : Cs;
@@ -1072,7 +1073,7 @@ internal class Generator
     if(t.TypeParam != null)
     {
       var set = t.Kind == Kind.Any ? $"var dv = {var};" : $"var dv = new Val(); {Native2Val(t, var, "dv")}";
-      sb.Append($"{indent}{{ {set} {Conv}SetTypeArg(ref dv, {t.TypeArgVar}); exec.stack.Push(dv); }}\n");
+      sb.Append($"{indent}{{ {set} {Conv}SetTypeArg(ref dv, {t.TypeArg}); exec.stack.Push(dv); }}\n");
     }
     else if(t.Kind == Kind.Tuple)
     {
@@ -1149,11 +1150,9 @@ internal class Generator
   {
     if(p.TypeParam != null)
     {
-      if(p.Type.Name != "IType" || p.Default != null)
-        throw new GenException(p.Pos, "[BhlTypeParam] is expected on a bhl.IType parameter without a default");
-      var tp = Resolve(p.Type, false);
-      tp.TypeParam = p.TypeParam;
-      return tp;
+      if((p.Type.Name != "IType" && p.Type.Name != "Type") || p.Default != null)
+        throw new GenException(p.Pos, "[BhlTypeParam] is expected on a bhl.IType or System.Type parameter without a default");
+      return new TypeRef { Kind = Kind.Obj, Cs = p.Type.Text, TypeParam = p.TypeParam, IsNativeType = p.Type.Name == "Type" };
     }
     if(p.BhlTypeOf == null)
       return Resolve(p.Type, false, p.IsCoroutine, bhl_type: p.BhlType);
@@ -1196,7 +1195,7 @@ internal class Generator
       if(f.Ret.Kind != Kind.Obj && f.Ret.Kind != Kind.Any)
         throw new GenException(m.ReturnType.Pos, $"returning '{m.ReturnType.Text}' as '{ret_param.TypeParam}' is not supported: a class or a Val is expected");
       f.Ret.TypeParam = ret_param.TypeParam;
-      f.Ret.TypeArgVar = "__" + ret_param.Name;
+      f.Ret.TypeArg = $"type_args[{type_params.IndexOf(ret_param)}].Get()";
     }
     if(f.IsTask)
     {
@@ -1827,7 +1826,7 @@ internal class Generator
     if(type_args.Count > 0)
       sb.Append($"{indent}var type_args = (TupleType)exec.stack.Pop().obj;\n");
     for(int i = 0; i < type_args.Count; ++i)
-      sb.Append($"{indent}{prefix}{type_args[i].name} = type_args[{i}].Get();\n");
+      sb.Append($"{indent}{prefix}{type_args[i].name} = {(type_args[i].type.IsNativeType ? $"{Conv}ToNativeType(type_args[{i}].Get())" : $"type_args[{i}].Get()")};\n");
   }
 
   //NOTE: the callback of a native compiled with BHL_FRONT: a host without Unity registers its declaration, a call names it.

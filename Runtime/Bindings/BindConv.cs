@@ -17,6 +17,11 @@ public static class BindConv
   //      LSP's go to definition) and the editor; ("", 0) as new Origin() would keep this file's path
   public static readonly Origin NoOrigin = new Origin("", 0);
 
+  public static System.Type ToNativeType(IType type)
+  {
+    return (type as INativeType)?.GetNativeType() ?? throw new System.Exception("'" + type + "' has no C# type");
+  }
+
   //NOTE: what a cast in a script does: a field is read by the type the value has
   public static void SetTypeArg(ref Val v, IType type)
   {
