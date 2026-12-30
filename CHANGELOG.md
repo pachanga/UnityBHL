@@ -8,9 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Needs BHL `3.0.0-beta69`: the scripts and the baked bundle must be recompiled, writing to a field of a copy of
+  a struct (`obj.pos.x = 1`) is a compile error. See the BHL changelog for the versions since `3.0.0-beta63`
 - bindgen: a function, a method or a constructor of the output compiled with `BHL_FRONT` throws `NotImplementedException`
   with its name when it's called, its callback was `null`: a host without Unity can register the declarations of
   the bindings which need Unity. The output compiled without `BHL_FRONT` is the same
+
+### Fixed
+- Hot reload of a module with a changed class: the module itself used the old class, and so did its importers unless
+  reloaded after it. An importer is now reloaded as well and goes after its imports
+- Recompile with `hotReloadOnRecompile` reloads every loaded module, `BHL.ReloadAllModules`. A change in a module
+  imported by a script but having no `ScriptBHL` of its own was missed
+- A fiber of a coroutine `Update` which threw on its first tick is released, its defers are run
 
 ## [0.77.2] - 2026-12-29
 

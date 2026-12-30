@@ -269,7 +269,7 @@ namespace UnityBHL
       //      every other case, and always does something observable even with no VM yet
       //      (it creates one), unlike ReloadModules
       if(_allowHotReload && BHL.IsReady && Settings.Instance != null && Settings.Instance.hotReloadOnRecompile)
-        BHL.ReloadModules(new List<string>(ScriptBHL.RegisteredModules), task.Result);
+        BHL.ReloadAllModules(task.Result);
       else
         BHL.SetBytecode(task.Result);
 

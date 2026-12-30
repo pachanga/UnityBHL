@@ -136,9 +136,6 @@ namespace UnityBHL
       conf.bindings = proj.LoadBindings();
       conf.postproc = proj.LoadPostprocessor();
       conf.ts = new Types();
-      //NOTE: always on - every BHL compile happens in the Editor, and hot-reload
-      //      relinking depends on it
-      conf.indirect_calls = true;
 
       var executor = new CompilationExecutor();
       //NOTE: Task.Run avoids a sync-over-async deadlock on Unity's main-thread SynchronizationContext

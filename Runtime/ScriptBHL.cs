@@ -165,10 +165,21 @@ namespace UnityBHL
 
       var fb = vm.CallMethod(ref _instance, _updateMethod.Symbol, args, VM.FiberOptions.Detach);
 
-      if(!fb.Tick())
+      bool running;
+      try
+      {
+        running = fb.Tick();
+      }
+      catch(Exception)
+      {
         fb.Release();
-      else
+        throw;
+      }
+
+      if(running)
         _updateFiber = fb;
+      else
+        fb.Release();
     }
 
     void OnDisable()

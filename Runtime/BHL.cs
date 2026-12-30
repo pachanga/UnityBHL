@@ -216,14 +216,20 @@ namespace UnityBHL
         return;
 
       _lastBytecode = fresh_bytecode;
-      _vm.Loader = Loaders.Make(_vm.types, new MemoryStream(fresh_bytecode));
+      var loader = Loaders.Make(_vm.types, new MemoryStream(fresh_bytecode));
+      _vm.Loader = loader;
 
-      foreach(var module_name in module_names)
+      var to_reload = new HashSet<string>(module_names);
+      foreach(var module_name in ImportsFirst(loader, to_reload))
       {
+        if(!to_reload.Contains(module_name))
+          continue;
+
         ModuleDeclared decl;
         try
         {
-          decl = _vm.Loader.Load(module_name, _vm);
+          //NOTE: without the VM as a resolver: it would find the types of the old version, still loaded
+          decl = loader.Load(module_name, null);
         }
         catch(Exception)
         {
@@ -236,8 +242,7 @@ namespace UnityBHL
           continue;
         }
 
-        //NOTE: the imports not loaded yet go first (a new module's, a new import of a reloaded one): LoadModule(Module)
-        //      and Reload don't load imports, the module's setup fails without them ("Module '...' not found")
+        //NOTE: the imports not loaded yet go first: Reload doesn't load them, the module's setup fails without them
         foreach(var imported in decl.imports)
         {
           if(_vm.FindModule(imported) == null)
@@ -246,8 +251,10 @@ namespace UnityBHL
 
         if(_vm.FindModule(module_name) != null)
         {
-          _vm.Reload(new Module(decl));
+          var report = _vm.Reload(new Module(decl));
           _vm.RelinkImports(module_name);
+          //NOTE: they hold the old types of this module and go after it in the order
+          to_reload.UnionWith(report.stale_importers);
 
 #if !NO_UNITY
           foreach(var script in ScriptBHL.GetByModule(module_name))
@@ -256,9 +263,60 @@ namespace UnityBHL
         }
         else
         {
-          _vm.LoadModule(new Module(decl));
+          _vm.LoadModule(module_name);
         }
       }
+    }
+
+    //NOTE: every module loaded from the bytecode, not only the ones of live ScriptBHLs: what they import may have
+    //      changed as well
+    public static void ReloadAllModules(byte[] fresh_bytecode)
+    {
+      if(_vm == null)
+        return;
+
+      var module_names = new HashSet<string>();
+      foreach(var module_name in Loaders.Make(_vm.types, new MemoryStream(fresh_bytecode)).Entries.Keys)
+      {
+        if(_vm.FindModule(module_name) != null)
+          module_names.Add(module_name);
+      }
+#if !NO_UNITY
+      //NOTE: the deleted ones, they aren't in the bytecode
+      module_names.UnionWith(ScriptBHL.RegisteredModules);
+#endif
+      ReloadModules(module_names, fresh_bytecode);
+    }
+
+    //NOTE: a type of an import is resolved when the importer is reloaded, so the import must be the new one by then.
+    //      Of modules which import each other one still gets the old types
+    static List<string> ImportsFirst(ModuleLoader loader, HashSet<string> changed)
+    {
+      var sorted = new List<string>();
+      var visited = new HashSet<string>();
+
+      void Visit(string name)
+      {
+        if(!visited.Add(name))
+          return;
+        var loaded = changed.Contains(name) ? null : _vm.FindModule(name);
+        var imports = loaded != null ? loaded.decl.imports : loader.Load(name, null)?.imports;
+        if(imports != null)
+        {
+          foreach(var imported in imports)
+            Visit(imported);
+        }
+        sorted.Add(name);
+      }
+
+      foreach(var name in changed)
+        Visit(name);
+      foreach(var name in loader.Entries.Keys)
+      {
+        if(_vm.FindModule(name) != null)
+          Visit(name);
+      }
+      return sorted;
     }
 
     //NOTE: one DAP server per VM - ConditionalWeakTable so a torn-down VM's session is
