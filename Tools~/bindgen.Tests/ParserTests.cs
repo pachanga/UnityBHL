@@ -271,6 +271,44 @@ interface Thing
     }
   }
 
+  //NOTE: an output compiled with BHL_FRONT (a host without Unity) has the declarations only
+  [Test]
+  public void DeclaredOnlyNativeThrowsWithItsName()
+  {
+    var decls = @"
+using UnityBHL;
+namespace T.Decls
+{
+[BhlClass(""geo.Hero"", typeof(T.Src.Hero))]
+interface Hero
+{
+  [BhlCtor] void New(int hp);
+  void Hit(int dmg);
+  [BhlStatic] int Total();
+}
+}
+";
+    var src = @"
+using UnityBHL;
+namespace T.Src
+{
+class Hero
+{
+  public Hero(int hp) {}
+  public void Hit(int dmg) {}
+  public static int Total() => 0;
+}
+static class Script
+{
+  [BhlBind(""geo.Refresh"")] public static void Refresh() {}
+}
+}
+";
+    var gen = Generate(decls, src);
+    foreach(var name in new[] { "geo.Refresh", "geo.Hero", "geo.Hero.Hit", "geo.Hero.Total" })
+      Assert.That(gen, Does.Match(@"#else\s+\(exec, args_info\) => throw new System\.NotImplementedException\(""Native '" + Regex.Escape(name) + @"' has no implementation \(BHL_FRONT\)""\)\s+#endif"), gen);
+  }
+
   const string DialSrc = @"
 namespace T.Src
 {

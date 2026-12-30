@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- bindgen: a function, a method or a constructor of the output compiled with `BHL_FRONT` throws `NotImplementedException`
+  with its name when it's called, its callback was `null`: a host without Unity can register the declarations of
+  the bindings which need Unity. The output compiled without `BHL_FRONT` is the same
+
+## [0.77.2] - 2026-12-29
+
+### Changed
 - bindgen: a native list or map type (`List_<T>`, `Map_string_<T>`) defined by a config from `includes` isn't defined
   again, the output uses the one of that config (the `t_..` fields are public for it). It was defined by every config
   using it, and with `BHL_FRONT` after the output with native types that threw. Regenerate the bindings
