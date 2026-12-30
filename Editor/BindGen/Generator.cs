@@ -544,6 +544,10 @@ internal class Generator
     public TypeRef Ret;
     //NOTE: a coroutine Func
     public bool IsCoro;
+    //NOTE: of a [BhlTypeParam] parameter and of a result being a T: the type parameter; TypeArgVar: the C# variable
+    //      with its actual type, only of a result
+    public string TypeParam;
+    public string TypeArgVar;
 
     //NOTE: the type of a C# variable holding the value
     public string Native => Kind == Kind.Any ? "bhl.Val" : Cs;
@@ -959,6 +963,8 @@ internal class Generator
 
   static string TypeRefCode(TypeRef t)
   {
+    if(t.TypeParam != null)
+      return $"types.T({t.TypeParam})";
     if(t.Kind == Kind.Tuple)
       return "types.TTuple(" + string.Join(",", t.Items.Select(TypeRefCode)) + ")";
     if(t.Kind == Kind.Arr)
@@ -1063,7 +1069,12 @@ internal class Generator
   //NOTE: pushes the native return value(s) onto the stack
   static void ReturnVal(StringBuilder sb, TypeRef t, string var, string indent)
   {
-    if(t.Kind == Kind.Tuple)
+    if(t.TypeParam != null)
+    {
+      var set = t.Kind == Kind.Any ? $"var dv = {var};" : $"var dv = new Val(); {Native2Val(t, var, "dv")}";
+      sb.Append($"{indent}{{ {set} {Conv}SetTypeArg(ref dv, {t.TypeArgVar}); exec.stack.Push(dv); }}\n");
+    }
+    else if(t.Kind == Kind.Tuple)
     {
       //NOTE: items are pushed from the last one
       for(int i = t.Items.Count; i-- > 0;)
@@ -1115,6 +1126,9 @@ internal class Generator
 
     public string Name => Decl.BhlName ?? Decl.Name;
     public bool HasArgs => Args.Count > 0;
+    //NOTE: [BhlTypeParam] ones, the rest are the arguments in BHL
+    public List<(string name, TypeRef type, string def)> TypeArgs => Args.Where(a => a.type.TypeParam != null).ToList();
+    public List<(string name, TypeRef type, string def)> BhlArgs => Args.Where(a => a.type.TypeParam == null).ToList();
     public bool HasDisposableArgs => Args.Any(a => DisposeArg(a.type, "") != null);
     //NOTE: a builtin or any returned by a non coroutine is pushed directly, others by the generated ReturnValue(..)
     public bool HasReturnValue => Ret.Kind != Kind.Void && (IsCoroutine || (Ret.Kind != Kind.Builtin && Ret.Kind != Kind.Any));
@@ -1133,6 +1147,14 @@ internal class Generator
 
   TypeRef ResolveParam(ParamDecl p)
   {
+    if(p.TypeParam != null)
+    {
+      if(p.Type.Name != "IType" || p.Default != null)
+        throw new GenException(p.Pos, "[BhlTypeParam] is expected on a bhl.IType parameter without a default");
+      var tp = Resolve(p.Type, false);
+      tp.TypeParam = p.TypeParam;
+      return tp;
+    }
     if(p.BhlTypeOf == null)
       return Resolve(p.Type, false, p.IsCoroutine, bhl_type: p.BhlType);
     var t = Resolve(p.BhlTypeOf, false, p.IsCoroutine);
@@ -1155,13 +1177,27 @@ internal class Generator
     bool pass_vm = m.Params.Count > 0 && IsVm(m.Params[0].Type);
     if(pass_vm && m.CoroClass != null)
       throw new GenException(m.Params[0].Pos, "a [BhlCoroutine] class has exec itself, its Init can't take a VM or VM.ExecState argument");
+    var type_params = m.Params.Where(p => p.TypeParam != null).ToList();
+    if(type_params.Count > 0 && (m.CoroClass != null || m.IsCtor || m.Op != null))
+      throw new GenException(type_params[0].Pos, "[BhlTypeParam] is not supported for a [BhlCoroutine] class, a constructor and an operator");
+    if(type_params.GroupBy(p => p.TypeParam).FirstOrDefault(g => g.Count() > 1) is {} same)
+      throw new GenException(same.Last().Pos, $"type parameter '{same.Key}' is declared twice");
+    var ret_param = type_params.FirstOrDefault(p => p.TypeParam == m.ReturnBhlType);
+    var ret_bhl_type = ret_param == null ? m.ReturnBhlType : null;
     var f = new Func {
       Decl = m,
       PassVm = !pass_vm ? null : IsExec(m.Params[0].Type) ? "exec" : "exec.vm",
       Args = m.Params.Skip(pass_vm ? 1 : 0).Select(p => (name: p.Name, type: ResolveParam(p), def: p.Default)).ToList(),
       IsTask = task_result != null,
-      Ret = task_result == null ? Resolve(m.ReturnType, true, bhl_type: m.ReturnBhlType) : task_result == no_result ? void_type : Resolve(task_result, true, bhl_type: m.ReturnBhlType),
+      Ret = task_result == null ? Resolve(m.ReturnType, true, bhl_type: ret_bhl_type) : task_result == no_result ? void_type : Resolve(task_result, true, bhl_type: ret_bhl_type),
     };
+    if(ret_param != null)
+    {
+      if(f.Ret.Kind != Kind.Obj && f.Ret.Kind != Kind.Any)
+        throw new GenException(m.ReturnType.Pos, $"returning '{m.ReturnType.Text}' as '{ret_param.TypeParam}' is not supported: a class or a Val is expected");
+      f.Ret.TypeParam = ret_param.TypeParam;
+      f.Ret.TypeArgVar = "__" + ret_param.Name;
+    }
     if(f.IsTask)
     {
       //NOTE: the coroutine outlives the call of the method, the args would be released while the task still uses them
@@ -1194,6 +1230,8 @@ internal class Generator
       Fields = c.Fields.Select(f => (f, Resolve(f.Type, false, is_field: true, bhl_type: f.BhlType))).ToList(),
       Methods = c.Methods.Select(ResolveFunc).ToList(),
     };
+    if(c.IsInterface && cl.Methods.FirstOrDefault(m => m.TypeArgs.Count > 0) is Func generic)
+      throw new GenException(generic.Decl.Pos, "[BhlTypeParam] is not supported for a method of a BHL interface");
     foreach(var f in cl.Fields)
     {
       if(f.type.Kind == Kind.AnyArr || f.type.Kind == Kind.Func)
@@ -1765,11 +1803,12 @@ internal class Generator
   //NOTE: args are popped in reverse order, a default one only when it was passed
   static void ReadArgs(StringBuilder sb, Func f, string prefix, string indent)
   {
-    int defaults = f.Args.Count(a => a.def != null);
+    var args = f.BhlArgs;
+    int defaults = args.Count(a => a.def != null);
     int default_counter = 0;
-    for(int i = f.Args.Count; i-- > 0;)
+    for(int i = args.Count; i-- > 0;)
     {
-      var a = f.Args[i];
+      var a = args[i];
       if(a.def != null)
       {
         ++default_counter;
@@ -1783,6 +1822,12 @@ internal class Generator
       if(a.def != null)
         sb.Append($"{indent}else\n{indent}  {prefix}{a.name} = {a.def};\n");
     }
+    //NOTE: the actual types are the first argument
+    var type_args = f.TypeArgs;
+    if(type_args.Count > 0)
+      sb.Append($"{indent}var type_args = (TupleType)exec.stack.Pop().obj;\n");
+    for(int i = 0; i < type_args.Count; ++i)
+      sb.Append($"{indent}{prefix}{type_args[i].name} = type_args[{i}].Get();\n");
   }
 
   //NOTE: the callback of a native compiled with BHL_FRONT: a host without Unity registers its declaration, a call names it.
@@ -1809,11 +1854,15 @@ internal class Generator
     sb.Append("    #endif\n\n");
 
     var attrib = (f.IsCoroutine ? "FuncAttrib.Coro" : "FuncAttrib.None") + (is_static ? " | FuncAttrib.Static" : "");
-    sb.Append($"    var fn = new FuncSymbolNative({OriginCode(f.Decl.Pos)}, \"{ShortName(bhl_name ?? f.Name)}\", {attrib}, {TypeRefCode(f.Ret)}, {f.Args.Count(a => a.def != null)},\n");
+    var type_args = f.TypeArgs;
+    for(int i = 0; i < type_args.Count; ++i)
+      sb.Append($"    var {type_args[i].type.TypeParam} = new TypeParamType(\"{type_args[i].type.TypeParam}\", {i});\n");
+    var type_params = type_args.Count == 0 ? "" : $"new TypeParamType[] {{ {string.Join(", ", type_args.Select(a => a.type.TypeParam))} }}, ";
+    sb.Append($"    var fn = new FuncSymbolNative({OriginCode(f.Decl.Pos)}, \"{ShortName(bhl_name ?? f.Name)}\", {type_params}{attrib}, {TypeRefCode(f.Ret)}, {f.Args.Count(a => a.def != null)},\n");
     sb.Append("      #if !BHL_FRONT\n");
     sb.Append($"      {local_fn}\n");
     sb.Append($"      #else\n      {NoNative((owner == null ? "" : owner + ".") + (bhl_name ?? f.Name))}\n      #endif\n");
-    foreach(var a in f.Args)
+    foreach(var a in f.BhlArgs)
       sb.Append($"      , new FuncArgSymbol(\"{a.name}\", {TypeRefCode(a.type)}, false)\n");
     sb.Append("    );\n");
     sb.Append($"    {scope}.{(add ? "Add" : "Define")}(fn);\n");
@@ -1890,7 +1939,7 @@ internal class Generator
     sb.Append("        return global::BitGames.BHL.BhlTaskCoroutine.New(exec, scope, task");
     if(f.Ret.Kind != Kind.Void)
     {
-      sb.Append(", static (exec, return_val) =>\n        {\n");
+      sb.Append($", {(f.Ret.TypeParam == null ? "static " : "")}(exec, return_val) =>\n        {{\n");
       ReturnVal(sb, f.Ret, "return_val", "          ");
       sb.Append("        }");
     }

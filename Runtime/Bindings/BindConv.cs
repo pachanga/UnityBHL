@@ -17,6 +17,14 @@ public static class BindConv
   //      LSP's go to definition) and the editor; ("", 0) as new Origin() would keep this file's path
   public static readonly Origin NoOrigin = new Origin("", 0);
 
+  //NOTE: what a cast in a script does: a field is read by the type the value has
+  public static void SetTypeArg(ref Val v, IType type)
+  {
+    if(v.obj != null && !Types.Is(v, type))
+      throw new System.Exception("Expected '" + type + "', got '" + v.obj.GetType() + "'");
+    v.type = type;
+  }
+
   //NOTE: the result keeps a reference of its own
   [MethodImpl(MethodImplOptions.AggressiveInlining)]
   public static Val ToAny(in Val v)

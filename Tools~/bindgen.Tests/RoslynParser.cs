@@ -318,6 +318,7 @@ internal class RoslynParser : ICsParser
         IsCoroutine = HasAttr(p.AttributeLists, "BhlCoroutine"),
         BhlType = BhlTypeArg(p.AttributeLists),
         BhlTypeOf = BhlTypeOfArg(p.AttributeLists),
+        TypeParam = FindAttr(p.AttributeLists, "BhlTypeParam") is AttributeSyntax tp ? (tp.ArgumentList?.Arguments.Count > 0 ? StringArg(tp, 0) : "T") : null,
         Pos = Pos(p),
       }).ToList(),
       Usings = usings,

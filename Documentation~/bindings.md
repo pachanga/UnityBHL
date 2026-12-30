@@ -36,11 +36,18 @@ static partial class Script
     [BhlType(typeof(Action)), BhlCoroutine] VM.FuncPtr fn) {}          // a func: its BHL type, released after the call
   [BhlBind] public static async BhlTask<int> Wait(float sec) { .. }    // a coroutine (BhlTask, BhlFinallyTask)
   [BhlBind] [return: BhlType("IList")] public static IList ToIList(Val v) => ..; // the IList class, not []any
+  [BhlBind] [return: BhlType("T")]                                     // generic in BHL: var w = UIFind<ShopWindow>()
+  public static Window UIFind([BhlTypeParam] bhl.IType type) => ..;    // type is the actual T
 }
 
 [BhlBind(typeof(Script), nameof(Script.Add))] interface Funcs {}        // by a declaration, no attribute on the method
 [BhlBind(typeof(Helpers), Except = new[] { nameof(Helpers.X) })] interface All {}  // all the static ones
 ```
+
+`[BhlTypeParam]` (`[BhlTypeParam("K")]` for a name other than `T`) replaces a `Type` argument and a cast of the
+result: the object returned is checked to be a `T`, null is fine. A result being a `T` is a class or a `Val`. C# generic
+methods can't be bound. When a script has the type in a variable, bind a second function with a plain `bhl.IType`:
+`[BhlBind] public static Window UIFindByType(bhl.IType type) => UIFind(type);`. Needs a bhl version with generics.
 
 ## Classes
 

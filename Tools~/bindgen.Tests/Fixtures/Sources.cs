@@ -147,6 +147,13 @@ static class Outer
   }
 }
 
+static class TypeParams
+{
+  [BhlBind]
+  [return: BhlType("T")]
+  public static Unit Find([BhlTypeParam] bhl.IType type, [BhlTypeParam("K")] bhl.IType key, int layer = 1) => null;
+}
+
 #if FIXTURE_DEFINE
 static class OnlyWithDefine
 {

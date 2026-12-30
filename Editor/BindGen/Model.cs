@@ -105,6 +105,8 @@ internal class ParamDecl
   public string BhlType;
   //NOTE: [BhlType(typeof(T))], the BHL func type of a VM.FuncPtr parameter
   public TypeDecl BhlTypeOf;
+  //NOTE: [BhlTypeParam], the BHL type parameter the parameter gets the actual type of, null if it's an ordinary one
+  public string TypeParam;
   public SrcPos Pos;
 }
 

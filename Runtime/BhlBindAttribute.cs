@@ -140,6 +140,19 @@ public class BhlInterfaceAttribute : Attribute
   public BhlInterfaceAttribute(string name, Type type) {}
 }
 
+//NOTE: on a bhl.IType parameter: the function is generic in BHL, the parameter gets the actual type of T (or 'name')
+//      and isn't an argument there. [return: BhlType("T")] makes the result a T, the object returned is checked to be one:
+//      [BhlBind] [return: BhlType("T")] public static Window UIFind([BhlTypeParam] IType type) - UIFind<ShopWindow>()
+//      Needs generics of bhl
+[Conditional("UNITY_EDITOR")]
+[AttributeUsage(AttributeTargets.Parameter)]
+public class BhlTypeParamAttribute : Attribute
+{
+  public BhlTypeParamAttribute() {}
+
+  public BhlTypeParamAttribute(string name) {}
+}
+
 //NOTE: the BHL class of a parameter, a return value ([return: BhlType("IList")]) or a [BhlClass] property rather than
 //      its C# type's own BHL type, e.g. a C# IList as the IList class of System.Collections.IList rather than []any,
 //      FInt as M3FInt declared elsewhere.

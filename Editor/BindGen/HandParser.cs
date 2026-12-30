@@ -370,6 +370,7 @@ internal class HandParser : ICsParser
         IsCoroutine = HasAttr(p.Attrs, "BhlCoroutine"),
         BhlType = BhlTypeArg(p.Attrs),
         BhlTypeOf = BhlTypeOfArg(p.Attrs),
+        TypeParam = FindAttr(p.Attrs, "BhlTypeParam") is Attr tp ? (tp.Args?.Count > 0 ? StringArg(tp, 0) : "T") : null,
         Pos = p.Pos,
       }).ToList(),
       Usings = usings,
